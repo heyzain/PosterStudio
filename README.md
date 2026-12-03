@@ -22,11 +22,11 @@ Windows users can open `START-WINDOWS.bat` to build and run the current source. 
 
 Website icons can be fetched from eligible public websites, uploaded, or set to the default globe. The workspace and manual publishing tools work offline.
 
-### Bulk add posts
+### Add from JSON
 
-Open a collection and choose **Bulk add**. Download its CSV template or map the columns from an existing CSV UTF-8. Use one row per post with a **Post title**. The **Shared image** column and destination file columns accept a filename, a relative path such as `images/cover.png`, or a full local path such as `F:\Artwork\cover.png`. Relative paths use the CSV's folder by default. Use **Change folder** to select a different base.
+Choose **Add from JSON** in a collection to work with one entry, or several, as JSON. **Download format** saves `poster-entry-format.json` with the collection's destinations, each field's key, type, and whether it is required, plus an example entry. Fill the `entries` array, keeping one object per post. Import always reads that array, so a single post is a one-item array. A destination is named by its name or id, and its `fields` object uses the keys from the format. Image and file fields accept a full local path, a path relative to the JSON file, or `shared` for the entry artwork; use **Change folder** to set the base for relative paths.
 
-Choose the default destinations for the batch. To override them for one row, enter names such as `Facebook; Pinterest` in the **Destinations** column. Leave a platform's image field blank to use its collection default. Put captions containing commas, quotes, or line breaks in quoted CSV cells, or let your spreadsheet export them. Preview the rows and fix any errors before importing. Poster Studio copies the referenced files and saves the batch as new drafts in the selected collection.
+Set the post `title` and optional `master`, `notes`, `artwork`, and `stage`. Each destination entry accepts `status`, `planned`, `published`, and `url`. Preview the file, fix any errors, then **Add drafts**. Poster Studio copies the referenced files, saves the entries as drafts, and opens the first imported entry in the editor so you can review and finish it.
 
 ## Local files and recovery
 

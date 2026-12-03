@@ -37,7 +37,7 @@ let platform = '';
 let postView, collectionEditor;
 let selectedDay = keyDate(new Date()), month = new Date();
 let calendarCollection = '', calendarDestination = '';
-let postEditor, plan, backupPreview, bulkImport, destinationTool, settings = false, settingsNotice = '';
+let postEditor, plan, backupPreview, jsonEntry, destinationTool, settings = false, settingsNotice = '';
 let noticeTimer;
 let renderWorkspace, ready = false, loadError = '';
 const pendingActions = new Set();
@@ -111,7 +111,7 @@ function renderPage() {
     collections:state.collections,
     postView:viewedItem && { ...postView, collection:viewedCollection, item:viewedItem },
     itemStatus, publicationProgress,
-    collectionEditor, postEditor, plan, backupPreview, bulkImport, settings, settingsNotice, destinationTool:destinationDialogProps(),
+    collectionEditor, postEditor, plan, backupPreview, jsonEntry, settings, settingsNotice, destinationTool:destinationDialogProps(),
     pickAsset:kind => api.pickAsset(kind), fetchIcon:url => api.fetchIcon(url), discardDraftAssets,
     destinationPresets:Object.entries(state.presets).filter(([type]) => type !== 'website').map(([type,[name]]) => ({type,name})),
     savedWebsites:state.websites,
@@ -266,28 +266,31 @@ function openEditor(item) {
   renderPage();
 }
 
-function openBulkImport() {
+function openJsonEntry() {
   const collection = current();
-  bulkImport = {
+  jsonEntry = {
     collection,
-    chooseCsv:() => api.chooseBulkCsv(collection.id),
-    saveTemplate:() => api.saveBulkTemplate(collection.id),
-    chooseFolder:token => api.chooseBulkFolder(token),
-    previewCsv:(...args) => api.previewBulkCsv(...args),
+    saveTemplate:() => api.saveJsonTemplate(collection.id),
+    chooseFile:() => api.chooseJsonEntry(collection.id),
+    chooseFolder:token => api.chooseJsonFolder(token),
+    preview:token => api.previewJsonEntry(token),
     close:async token => {
-      if (token) await api.closeBulkCsv(token);
-      bulkImport = undefined;
+      if (token) await api.closeJsonEntry(token);
+      jsonEntry = undefined;
       renderPage();
     },
-    importCsv:async token => {
-      const result = await api.importBulkCsv(token);
-      bulkImport = undefined;
+    addEntries:async token => {
+      const result = await api.importJsonEntry(token);
+      jsonEntry = undefined;
       filter = 'all';
       search = '';
       platform = '';
       sort = 'newest';
       apply(result.state);
-      notify(countLabel(result.count,'draft') + ' imported');
+      const item = current()?.items.find(entry => entry.id === result.itemIds[0]);
+      if (item) openEditor(item);
+      else renderPage();
+      notify(countLabel(result.count,'draft') + ' added');
     },
   };
   renderPage();
@@ -479,7 +482,7 @@ const actions = {
   },
   'manage-fields':id => openDestinationTool('fields', id),
   'new-item':() => openEditor(),
-  'bulk-import':openBulkImport,
+  'json-entry':openJsonEntry,
   'view-item':id => viewItem(id),
   'recent-item':value => {
     const [collection,id] = value.split(':');

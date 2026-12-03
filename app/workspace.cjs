@@ -418,7 +418,7 @@ class Workspace {
     return this.change(async data => {
       const collection = find(data.collections,collectionId,'Collection');
       if (!isDeepStrictEqual(collection.destinations, destinations)) {
-        throw new Error('Collection destinations changed. Choose the CSV again.');
+        throw new Error('Collection destinations changed. Choose the JSON file again.');
       }
       for (const input of inputs) await this.writeItem(collection, input);
     });

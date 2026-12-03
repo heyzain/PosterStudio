@@ -10,7 +10,7 @@ const {websiteIcon} = require('./website-icons.cjs');
 const {decodeIcon} = require('./icon-image.cjs');
 const {validateImageBytes} = require('./storage.cjs');
 const {createThumbnailCache} = require('./thumbnail-cache.cjs');
-const {readCsv, importColumns, templateCsv, defaultMapping, previewCsv} = require('./bulk-import.cjs');
+const {entryFormat, readEntryFile, previewEntries} = require('./json-entry.cjs');
 const {assistantProvider} = require('./assistant-provider.cjs');
 const {today, schedulePreview, findCollection, latestPublication} = require('./assistant-schedule.cjs');
 
@@ -49,26 +49,26 @@ function registerWorkspace(store) {
   let pendingSchedule;
   let assistantBusy = false;
   let restorePreview;
-  let bulkSession, bulkPending = false;
-  const bulkCollection = id => {
+  let jsonSession, importPending = false;
+  const importCollection = id => {
     const collection = store.state().collections.find(entry => entry.id === id && !entry.archived);
     if (!collection) throw new Error('Open an active collection first.');
     return collection;
   };
-  const clearBulkPreview = async session => {
+  const clearPreview = async session => {
     session.preview = undefined;
     await store.discardDraftAssets([...session.staged]);
     session.staged.clear();
   };
-  const bulkOperation = async operation => {
-    if (bulkPending) throw new Error('A bulk import operation is already running.');
-    bulkPending = true;
+  const importOperation = async operation => {
+    if (importPending) throw new Error('A JSON import is already running.');
+    importPending = true;
     try { return await operation(); }
-    finally { bulkPending = false; }
+    finally { importPending = false; }
   };
-  const activeBulkSession = token => {
-    if (!bulkSession || bulkSession.token !== token) throw new Error('Choose a CSV first.');
-    return bulkSession;
+  const activeJsonSession = token => {
+    if (!jsonSession || jsonSession.token !== token) throw new Error('Choose a JSON entry file first.');
+    return jsonSession;
   };
   const handlers = {
     windowControl:action => {
@@ -122,62 +122,63 @@ function registerWorkspace(store) {
     changeDestination:(...args) => store.changeDestination(...args),
     changeField:(...args) => store.changeField(...args),
     saveItem:(...args) => store.saveItem(...args),
-    saveBulkTemplate:async collectionId => {
-      const {destinations} = bulkCollection(collectionId);
-      const result = await dialog.showSaveDialog(mainWindow,{title:'Save bulk post template',defaultPath:'poster-studio-posts.csv',
-        filters:[{name:'CSV',extensions:['csv']}]});
+    saveJsonTemplate:async collectionId => {
+      const collection = importCollection(collectionId);
+      const result = await dialog.showSaveDialog(mainWindow,{title:'Save JSON entry format',
+        defaultPath:'poster-entry-format.json',filters:[{name:'JSON',extensions:['json']}]});
       if (result.canceled || !result.filePath) return false;
-      await fs.writeFile(result.filePath,templateCsv(destinations),'utf8');
+      await fs.writeFile(result.filePath,JSON.stringify(entryFormat(collection),null,2) + '\n','utf8');
       return true;
     },
-    chooseBulkCsv:collectionId => bulkOperation(async () => {
-      const collection = bulkCollection(collectionId);
-      const result = await dialog.showOpenDialog(mainWindow,{title:'Choose a post CSV',
-        properties:['openFile','dontAddToRecent'],filters:[{name:'CSV UTF-8',extensions:['csv']}]});
+    chooseJsonEntry:collectionId => importOperation(async () => {
+      const collection = importCollection(collectionId);
+      const result = await dialog.showOpenDialog(mainWindow,{title:'Choose a JSON entry file',
+        properties:['openFile','dontAddToRecent'],filters:[{name:'JSON',extensions:['json']}]});
       const file = result.filePaths[0];
       if (result.canceled || !file) return null;
-      const csv = await readCsv(file);
-      if (bulkSession) await clearBulkPreview(bulkSession);
-      const {columns,groups} = importColumns(collection.destinations);
+      const entries = await readEntryFile(file);
+      if (jsonSession) await clearPreview(jsonSession);
       const token = randomUUID(), root = path.dirname(file);
-      bulkSession = {token,collection,csv,columns,groups,root,staged:new Set()};
-      return {token,name:path.basename(file),root,headers:csv.header,columns,
-        groups:groups.map(({id,name}) => ({id,name})),mapping:defaultMapping(columns,csv.header)};
+      jsonSession = {token,collection,entries,root,staged:new Set()};
+      return {token,name:path.basename(file),root,count:entries.length};
     }),
-    chooseBulkFolder:token => bulkOperation(async () => {
-      const session = activeBulkSession(token);
-      const result = await dialog.showOpenDialog(mainWindow,{title:'Choose the folder for relative image paths',
+    chooseJsonFolder:token => importOperation(async () => {
+      const session = activeJsonSession(token);
+      const result = await dialog.showOpenDialog(mainWindow,{title:'Choose the folder for relative paths',
         defaultPath:session.root,properties:['openDirectory','dontAddToRecent']});
       const root = result.filePaths[0];
       if (result.canceled || !root) return null;
-      await clearBulkPreview(session);
+      await clearPreview(session);
       session.root = root;
       return root;
     }),
-    previewBulkCsv:(token,mapping,selected) => bulkOperation(async () => {
-      const session = activeBulkSession(token);
-      await clearBulkPreview(session);
+    previewJsonEntry:token => importOperation(async () => {
+      const session = activeJsonSession(token);
+      await clearPreview(session);
       try {
-        const {rows,drafts} = await previewCsv(store,session,mapping,selected);
+        const {rows,drafts} = await previewEntries(store,session);
         session.preview = {drafts,valid:drafts.length === rows.length};
         return {rows,valid:session.preview.valid};
       } catch (error) {
-        await clearBulkPreview(session);
+        await clearPreview(session);
         throw error;
       }
     }),
-    importBulkCsv:token => bulkOperation(async () => {
-      const session = activeBulkSession(token);
-      if (!session.preview?.valid || !session.preview.drafts.length) throw new Error('Preview a CSV with no row errors first.');
+    importJsonEntry:token => importOperation(async () => {
+      const session = activeJsonSession(token);
+      if (!session.preview?.valid || !session.preview.drafts.length) throw new Error('Preview a JSON entry with no errors first.');
       const {collection,preview} = session;
+      const previous = new Set(collection.items.map(item => item.id));
       const result = await store.importDrafts(collection.id,preview.drafts,collection.destinations);
-      bulkSession = undefined;
-      return {state:result,count:preview.drafts.length};
+      jsonSession = undefined;
+      const saved = result.collections.find(entry => entry.id === collection.id);
+      const itemIds = saved.items.filter(item => !previous.has(item.id)).map(item => item.id).reverse();
+      return {state:result,count:preview.drafts.length,itemIds};
     }),
-    closeBulkCsv:token => bulkOperation(async () => {
-      if (bulkSession?.token !== token) return;
-      await clearBulkPreview(bulkSession);
-      bulkSession = undefined;
+    closeJsonEntry:token => importOperation(async () => {
+      if (jsonSession?.token !== token) return;
+      await clearPreview(jsonSession);
+      jsonSession = undefined;
     }),
     setPublication:(...args) => store.setPublication(...args),
     archiveItem:(...args) => store.archiveItem(...args),

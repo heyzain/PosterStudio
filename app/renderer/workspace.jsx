@@ -4,7 +4,7 @@ import { attachmentArtwork, destinationArtwork } from './artwork-preview.js';
 import { AssistantDialog } from './assistant-dialog.jsx';
 import { AssistantSettings } from './assistant-settings.jsx';
 import { CollectionWizard } from './collection-wizard.jsx';
-import { BulkImportDialog } from './bulk-import-dialog.jsx';
+import { JsonEntryDialog } from './json-entry-dialog.jsx';
 import { CollectionSettings } from './collection-settings.jsx';
 import { DestinationDialog } from './destination-dialog.jsx';
 import { destinationLabels } from './destination-labels.js';
@@ -253,7 +253,7 @@ function Collection({ collection, selected, posts, filteredPosts, search, filter
         <div className="actions">
           {collection.destinations.length > 0 && <CollectionDestinations destinations={collection.destinations} {...visuals} />}
           <Action name="settings" className="button secondary">Collection settings</Action>
-          <Action name="bulk-import" className="button secondary">Bulk add</Action>
+          <Action name="json-entry" className="button secondary">Add from JSON</Action>
           <Action name="new-item" className="button primary"><Icon path={visuals.icons.plus} />Add post</Action>
         </div>
       </PageHeading>
@@ -529,7 +529,7 @@ function BackupPreview({ name, description, posts, archivedPosts, destinations, 
   );
 }
 
-export function Workspace({ screen, light, collection, calendar, postView, ready, error, dispatchAction, actionProgress, collectionEditor, settings, destinationTool, postEditor, plan, backupPreview, bulkImport, pickAsset, fetchIcon, discardDraftAssets, destinationPresets, savedWebsites, settingsNotice, assistant, ...props }) {
+export function Workspace({ screen, light, collection, calendar, postView, ready, error, dispatchAction, actionProgress, collectionEditor, settings, destinationTool, postEditor, plan, backupPreview, jsonEntry, pickAsset, fetchIcon, discardDraftAssets, destinationPresets, savedWebsites, settingsNotice, assistant, ...props }) {
   const [assistantPanel, setAssistantPanel] = useState('');
   const [assistantExpanded, setAssistantExpanded] = useState(false);
   const [assistantSettingsVersion, setAssistantSettingsVersion] = useState(0);
@@ -567,7 +567,7 @@ export function Workspace({ screen, light, collection, calendar, postView, ready
             renderBadge={(destination, label) => <PlatformBadge destination={destination} label={label} {...props} />} />}
           {plan && <PlanDialog {...plan} postNumber={props.postNumber} />}
           {backupPreview && <BackupPreview {...backupPreview} countLabel={props.countLabel} />}
-          {bulkImport && <BulkImportDialog {...bulkImport} source={props.source} />}
+          {jsonEntry && <JsonEntryDialog {...jsonEntry} source={props.source} />}
           {ready && assistant && <AssistantDialog assistant={assistant} collections={props.collections} source={props.source}
             expanded={assistantExpanded} setExpanded={setAssistantExpanded}
             settingsVersion={assistantSettingsVersion} openSettings={() => setAssistantPanel('settings')} />}

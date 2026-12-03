@@ -4,7 +4,7 @@ const methods = [
   'getState','saveCollection','archiveCollection','addDestination','changeDestination','changeField',
   'saveItem','setPublication','archiveItem','pickAsset','fetchIcon','copy','openStorage','showArtwork','copyArtworkFolder','exportCollection',
   'discardDraftAssets','cleanUnusedAssets','chooseCollectionBackup','restoreCollectionBackup',
-  'saveBulkTemplate','chooseBulkCsv','chooseBulkFolder','previewBulkCsv','importBulkCsv','closeBulkCsv',
+  'saveJsonTemplate','chooseJsonEntry','chooseJsonFolder','previewJsonEntry','importJsonEntry','closeJsonEntry',
   'assistantSettings','saveAssistantKey','interpretAssistant','applyAssistantSchedule',
 ];
 contextBridge.exposeInMainWorld('studio',Object.freeze(Object.fromEntries(
