@@ -85,8 +85,30 @@ function PageHeading({ title, subtitle, children }) {
   return <header className="page-head"><div><h1>{title}</h1>{subtitle && <p className="subtle">{subtitle}</p>}</div>{children}</header>;
 }
 
+function formatDay(value) {
+  return dateFormat.format(new Date(value.length === 10 ? value + 'T12:00' : value));
+}
+
 function PostDate({ post }) {
   return post.created && <time dateTime={post.created}>{dateFormat.format(new Date(post.created))}</time>;
+}
+
+function targetDate(post) {
+  const selected = post.records.filter(record => record.selected);
+  const scheduled = selected.filter(record => record.status === 'scheduled' && record.planned)
+    .map(record => record.planned).sort();
+  if (scheduled.length) return scheduled[0];
+  const published = selected.filter(record => record.status === 'published')
+    .map(record => record.published || record.planned).filter(Boolean).sort();
+  if (published.length) return published.at(-1);
+  const planned = selected.map(record => record.planned).filter(Boolean).sort();
+  return planned[0] || post.created;
+}
+
+function PostTargetDate({ post }) {
+  const value = targetDate(post);
+  if (!value) return null;
+  return <time dateTime={value}>{formatDay(value)}</time>;
 }
 
 function Artwork({ asset, source, fallback, alt = '', post = false, thumbnail = false }) {
@@ -268,7 +290,7 @@ function Collection({ collection, selected, posts, filteredPosts, search, filter
       {filteredPosts.length ? <div className="collection-posts">
         {filteredPosts.map(post => (
           <Card key={post.id} name="view-item" value={post.id} label={'Open ' + post.title} title={post.title}
-            metadata={<>Post {postNumber(post)} · <PostDate post={post} /> · {status(post) === 'partial' ? publicationProgress(post) : statusLabels[status(post)]}</>}
+            metadata={<>Post {postNumber(post)} · <PostTargetDate post={post} /> · {status(post) === 'partial' ? publicationProgress(post) : statusLabels[status(post)]}</>}
             platforms={collection.destinations.filter(destination => post.records.some(record => record.selected && record.id === destination.id))} platformLabels={labels} {...visuals}>
             <Artwork asset={post.artwork} source={visuals.source} post thumbnail fallback={<Icon path={visuals.icons.image} />} />
           </Card>
