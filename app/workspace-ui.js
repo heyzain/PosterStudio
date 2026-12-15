@@ -122,7 +122,7 @@ function renderPage() {
       ask:(messages, id) => api.interpretAssistant(messages, id),
       publications:assistantPublications,
       overduePublications:assistantOverduePublications,
-      apply:async token => apply(await api.applyAssistantSchedule(token)),
+      apply:async token => apply(await api.applyAssistantPreview(token)),
       openPost:(collectionId, itemId, destinationId) => {
         currentId = collectionId;
         viewItem(itemId, destinationId);

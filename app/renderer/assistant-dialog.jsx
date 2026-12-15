@@ -46,7 +46,11 @@ function readChats() {
             (!row.before || Number.isFinite(Date.parse(row.before))));
         const validOverdueList = result?.type === 'overdueList' && typeof result.collectionId === 'string' &&
           typeof result.currentDay === 'string' && Number.isFinite(Date.parse(result.currentDay));
-        const safeResult = validAgenda || validHistory || validSchedule || validOverdueList ? result : null;
+        const validUnschedule = result?.type === 'unschedule' && typeof result.name === 'string' &&
+          Number.isFinite(result.postCount) && Array.isArray(result.rows) &&
+          result.rows.every(row => row && typeof row.title === 'string' && typeof row.destination === 'string' &&
+            typeof row.before === 'string' && (!row.before || Number.isFinite(Date.parse(row.before))));
+        const safeResult = validAgenda || validHistory || validSchedule || validOverdueList || validUnschedule ? result : null;
         if (safeResult?.type === 'schedule' && safeResult.token) safeResult.token = undefined;
         return {prompt:typeof turn.prompt === 'string' ? turn.prompt : '', result:safeResult,
           applied:turn.applied === true};
@@ -57,7 +61,7 @@ function readChats() {
 
 function saveChats(chats) {
   const safeChats = chats.slice(0, 50).map(chat => ({...chat, turns:chat.turns.map(turn => {
-    if (turn.result?.type !== 'schedule' || !turn.result.token) return turn;
+    if (!['schedule','unschedule'].includes(turn.result?.type) || !turn.result.token) return turn;
     return {...turn, result:{...turn.result, token:undefined}};
   })}));
   try { localStorage.setItem(historyKey, JSON.stringify(safeChats)); } catch { /* Keep the current chat usable when storage is unavailable. */ }
@@ -117,6 +121,21 @@ function OverdueList({ result, assistant, source, close }) {
           </button>
         </li>;
       })}
+    </ul>}
+  </section>;
+}
+
+function UnschedulePreview({ result }) {
+  const { rows, name } = result;
+  return <section className="assistant-result" aria-label="Unschedule preview">
+    <h3>{name}</h3>
+    <p className="subtle">{rows.length ? `${rows.length} scheduled publication${rows.length === 1 ? '' : 's'} to move to Draft` : 'No scheduled publications to unschedule.'}</p>
+    {rows.length > 0 && <ul className="assistant-preview">
+      {rows.map(row => <li key={row.itemId + ':' + row.destinationId}>
+        <strong>#{String(row.number).padStart(3,'0')} {row.title}</strong>
+        <span className="subtle">{row.destination}</span>
+        <div className="assistant-dates"><PlannedDate value={row.before} /><span aria-label="to">→</span><strong>Draft</strong></div>
+      </li>)}
     </ul>}
   </section>;
 }
@@ -324,6 +343,7 @@ export function AssistantDialog({ assistant, collections, source, expanded, setE
             {result?.type === 'overdueList' && <OverdueList {...{result, assistant, source, close:() => setExpanded(false)}} />}
             {result?.type === 'history' && <PublicationHistory {...{result, collections, assistant, source, close:() => setExpanded(false)}} />}
             {result?.type === 'schedule' && <SchedulePreview result={result} />}
+            {result?.type === 'unschedule' && <UnschedulePreview result={result} />}
             {result?.type === 'schedule' && result.rows.length > 0 && !result.token && !applied &&
               <p className="subtle">Saved preview only. Ask again to create a fresh preview before applying.</p>}
             {applied && <p className="assistant-saved" role="status">Changes saved to Calendar.</p>}
@@ -347,6 +367,9 @@ export function AssistantDialog({ assistant, collections, source, expanded, setE
             {configured && <button type="button" className="button quiet" disabled={Boolean(busy)} onClick={() => {
               setInput(schedulePrompt); composer.current?.focus();
             }}>Space posts every other day</button>}
+            {configured && <button type="button" className="button quiet" disabled={Boolean(busy)} onClick={() => {
+              setInput('Move this collection’s scheduled posts back to draft.'); composer.current?.focus();
+            }}>Unschedule posts</button>}
           </div>
           {error && <p className="error" role="alert">{error}</p>}
           {configured === false && <p className="subtle">Add an OpenRouter key in Settings to send chat messages. Today’s posts are available now.</p>}

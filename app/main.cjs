@@ -12,7 +12,7 @@ const {validateImageBytes} = require('./storage.cjs');
 const {createThumbnailCache} = require('./thumbnail-cache.cjs');
 const {entryFormat, readEntryFile, previewEntries} = require('./json-entry.cjs');
 const {assistantProvider} = require('./assistant-provider.cjs');
-const {today, schedulePreview, overduePreview, findCollection, latestPublication} = require('./assistant-schedule.cjs');
+const {today, schedulePreview, overduePreview, unschedulePreview, findCollection, latestPublication} = require('./assistant-schedule.cjs');
 
 let mainWindow;
 const page = path.join(__dirname,'workspace.html');
@@ -46,7 +46,7 @@ function createWindow() {
 
 function registerWorkspace(store) {
   const assistant = assistantProvider(path.join(app.getPath('userData'),'openrouter-key.enc'), safeStorage);
-  let pendingSchedule;
+  let pendingAssistant;
   let assistantBusy = false;
   let restorePreview;
   let jsonSession, importPending = false;
@@ -89,11 +89,21 @@ function registerWorkspace(store) {
     interpretAssistant:async (messages, selectedId) => {
       if (assistantBusy) throw new Error('Wait for the current request to finish.');
       assistantBusy = true;
-      pendingSchedule = undefined;
+      pendingAssistant = undefined;
       try {
         const intent = await assistant.interpret(messages, today());
         if (!intent) return null;
         const data = store.state();
+        if (intent.type === 'unschedule') {
+          const collectionId = intent.collection || intent.useSelectedCollection ?
+            findCollection(data, selectedId, intent.collection) :
+            findCollection(data, intent.collection);
+          const options = {collectionId};
+          const preview = unschedulePreview(data, options);
+          const token = preview.rows.length ? randomUUID() : undefined;
+          if (token) pendingAssistant = {token, kind:'unschedule', options, preview};
+          return {type:'unschedule', collectionId, ...preview, token};
+        }
         if (intent.type === 'overdueList') {
           const collectionId = intent.collection || intent.useSelectedCollection ?
             findCollection(data, selectedId, intent.collection) : '';
@@ -113,15 +123,17 @@ function registerWorkspace(store) {
           ...(overdue ? {mode:'overdue', currentDay:today()} : {})};
         const preview = overdue ? overduePreview(data, options) : schedulePreview(data, options);
         const token = preview.rows.length ? randomUUID() : undefined;
-        if (token) pendingSchedule = {token, options, preview};
+        if (token) pendingAssistant = {token, kind:'schedule', options, preview};
         return {type:'schedule', ...options, ...preview, token};
       } finally { assistantBusy = false; }
     },
-    applyAssistantSchedule:async token => {
-      const plan = pendingSchedule;
+    applyAssistantPreview:async token => {
+      const plan = pendingAssistant;
       if (!plan || plan.token !== token) throw new Error('Preview the schedule again.');
-      pendingSchedule = undefined;
-      return store.applyAssistantSchedule(plan.options, plan.preview);
+      pendingAssistant = undefined;
+      return plan.kind === 'unschedule' ?
+        store.applyAssistantUnschedule(plan.options, plan.preview) :
+        store.applyAssistantSchedule(plan.options, plan.preview);
     },
     saveCollection:(...args) => store.saveCollection(...args),
     archiveCollection:(...args) => store.archiveCollection(...args),

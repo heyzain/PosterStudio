@@ -5,7 +5,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const os = require('node:os');
 const {Workspace} = require('../app/workspace.cjs');
-const {schedulePreview, overduePreview, findCollection, latestPublication} = require('../app/assistant-schedule.cjs');
+const {schedulePreview, overduePreview, unschedulePreview, findCollection, latestPublication} = require('../app/assistant-schedule.cjs');
 const {assistantProvider} = require('../app/assistant-provider.cjs');
 
 async function temporaryDirectory(t) {
@@ -152,6 +152,62 @@ test('OpenRouter maps overdue list questions to the overdue list tool', async t 
   await provider.saveKey(key);
   assert.deepEqual(await provider.interpret(['kaunsi posts overdue hain'], '2026-12-15'),
     {type:'overdueList', collection:'Stories', useSelectedCollection:false});
+});
+
+test('unschedule preview moves scheduled posts to draft and clears their planned dates', async t => {
+  const store = new Workspace(await temporaryDirectory(t));
+  await store.init();
+  const [collection] = (await store.saveCollection(null, {
+    name:'Story posters', destinations:[{type:'facebook'},{type:'pinterest'}],
+  })).collections;
+  const [facebook, pinterest] = collection.destinations;
+  await store.saveItem(collection.id, {title:'Planned', records:[
+    {id:facebook.id, selected:true, status:'scheduled', planned:'2026-12-15T09:30'},
+    {id:pinterest.id, selected:true, status:'scheduled', planned:'2026-12-16'},
+  ]});
+  await store.saveItem(collection.id, {title:'Published', records:[
+    {id:facebook.id, selected:true, status:'published', planned:'2026-12-01T07:00', published:'2026-12-01T07:05'},
+  ]});
+  const options = {collectionId:collection.id};
+  const original = store.state();
+  const preview = unschedulePreview(original, options);
+  assert.deepEqual(preview.rows.map(row => [row.title,row.destination,row.before,row.planned]), [
+    ['Planned','Facebook','2026-12-15T09:30',''],
+    ['Planned','Pinterest','2026-12-16',''],
+  ]);
+  const saved = await store.applyAssistantUnschedule(options, preview);
+  const planned = saved.collections[0].items.find(item => item.title === 'Planned');
+  assert.deepEqual(planned.records.map(record => [record.id,record.status,record.planned]), [
+    [facebook.id,'draft',''],
+    [pinterest.id,'draft',''],
+  ]);
+  const published = saved.collections[0].items.find(item => item.title === 'Published');
+  assert.equal(published.records[0].status, 'published');
+  assert.equal(published.records[0].planned, '2026-12-01T07:00');
+  assert.deepEqual(unschedulePreview(saved, options).rows, []);
+  await assert.rejects(store.applyAssistantUnschedule(options, preview), /schedule changed/);
+});
+
+test('OpenRouter maps unschedule requests to the unschedule tool', async t => {
+  const root = await temporaryDirectory(t);
+  const file = path.join(root, 'openrouter-key.enc');
+  const key = 'sk-or-test-' + 'd'.repeat(24);
+  const safeStorage = {
+    isEncryptionAvailable:() => true,
+    getSelectedStorageBackend:() => 'gnome_libsecret',
+    encryptString:value => Buffer.from(value).reverse(),
+    decryptString:bytes => Buffer.from(bytes).reverse().toString(),
+  };
+  const provider = assistantProvider(file, safeStorage, async (url, options) => {
+    const names = JSON.parse(options.body).tools.map(tool => tool.function.name);
+    assert.ok(names.includes('preview_unschedule'));
+    return Response.json({choices:[{message:{tool_calls:[{function:{
+      name:'preview_unschedule', arguments:JSON.stringify({}),
+    }}]}}]});
+  });
+  await provider.saveKey(key);
+  assert.deepEqual(await provider.interpret(['scheduled posts ko draft me daal do'], '2026-12-15'),
+    {type:'unschedule', collection:'', useSelectedCollection:false});
 });
 
 test('latest platform publication uses publication dates and returns the same post’s other destinations', () => {
