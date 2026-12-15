@@ -199,15 +199,45 @@ test('OpenRouter maps unschedule requests to the unschedule tool', async t => {
     decryptString:bytes => Buffer.from(bytes).reverse().toString(),
   };
   const provider = assistantProvider(file, safeStorage, async (url, options) => {
-    const names = JSON.parse(options.body).tools.map(tool => tool.function.name);
-    assert.ok(names.includes('preview_unschedule'));
+    const body = JSON.parse(options.body);
+    assert.ok(body.tools.some(tool => tool.function.name === 'preview_unschedule'));
+    const overdue = body.messages.at(-1).content.includes('overdue');
     return Response.json({choices:[{message:{tool_calls:[{function:{
-      name:'preview_unschedule', arguments:JSON.stringify({}),
+      name:'preview_unschedule', arguments:JSON.stringify(overdue ? {overdueOnly:true} : {}),
     }}]}}]});
   });
   await provider.saveKey(key);
   assert.deepEqual(await provider.interpret(['scheduled posts ko draft me daal do'], '2026-12-15'),
-    {type:'unschedule', collection:'', useSelectedCollection:false});
+    {type:'unschedule', collection:'', useSelectedCollection:false, overdue:false});
+  assert.deepEqual(await provider.interpret(['overdue posts ko unschedule kar do'], '2026-12-15'),
+    {type:'unschedule', collection:'', useSelectedCollection:false, overdue:true});
+});
+
+test('unschedule preview with overdueOnly skips future scheduled posts', async t => {
+  const store = new Workspace(await temporaryDirectory(t));
+  await store.init();
+  const [collection] = (await store.saveCollection(null, {
+    name:'Story posters', destinations:[{type:'facebook'}],
+  })).collections;
+  const [facebook] = collection.destinations;
+  await store.saveItem(collection.id, {title:'Missed', records:[
+    {id:facebook.id, selected:true, status:'scheduled', planned:'2026-12-10T09:30'},
+  ]});
+  await store.saveItem(collection.id, {title:'Future', records:[
+    {id:facebook.id, selected:true, status:'scheduled', planned:'2026-12-20T08:00'},
+  ]});
+  await store.saveItem(collection.id, {title:'Today', records:[
+    {id:facebook.id, selected:true, status:'scheduled', planned:'2026-12-15T10:00'},
+  ]});
+  const options = {collectionId:collection.id, overdueOnly:true, currentDay:'2026-12-15'};
+  const preview = unschedulePreview(store.state(), options);
+  assert.deepEqual(preview.rows.map(row => [row.title,row.before]), [['Missed','2026-12-10T09:30']]);
+  const saved = await store.applyAssistantUnschedule(options, preview);
+  const status = title => saved.collections[0].items.find(item => item.title === title).records[0];
+  assert.deepEqual([status('Missed').status,status('Missed').planned], ['draft','']);
+  assert.deepEqual([status('Future').status,status('Future').planned], ['scheduled','2026-12-20T08:00']);
+  assert.deepEqual([status('Today').status,status('Today').planned], ['scheduled','2026-12-15T10:00']);
+  await assert.rejects(store.applyAssistantUnschedule(options, preview), /schedule changed/);
 });
 
 test('latest platform publication uses publication dates and returns the same post’s other destinations', () => {

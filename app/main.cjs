@@ -98,11 +98,11 @@ function registerWorkspace(store) {
           const collectionId = intent.collection || intent.useSelectedCollection ?
             findCollection(data, selectedId, intent.collection) :
             findCollection(data, intent.collection);
-          const options = {collectionId};
+          const options = {collectionId, ...(intent.overdue ? {overdueOnly:true, currentDay:today()} : {})};
           const preview = unschedulePreview(data, options);
           const token = preview.rows.length ? randomUUID() : undefined;
           if (token) pendingAssistant = {token, kind:'unschedule', options, preview};
-          return {type:'unschedule', collectionId, ...preview, token};
+          return {type:'unschedule', collectionId, ...options, ...preview, token};
         }
         if (intent.type === 'overdueList') {
           const collectionId = intent.collection || intent.useSelectedCollection ?

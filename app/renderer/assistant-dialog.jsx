@@ -126,10 +126,10 @@ function OverdueList({ result, assistant, source, close }) {
 }
 
 function UnschedulePreview({ result }) {
-  const { rows, name } = result;
+  const { rows, name, overdueOnly } = result;
   return <section className="assistant-result" aria-label="Unschedule preview">
     <h3>{name}</h3>
-    <p className="subtle">{rows.length ? `${rows.length} scheduled publication${rows.length === 1 ? '' : 's'} to move to Draft` : 'No scheduled publications to unschedule.'}</p>
+    <p className="subtle">{rows.length ? `${rows.length} ${overdueOnly ? 'overdue' : 'scheduled'} publication${rows.length === 1 ? '' : 's'} to move to Draft` : overdueOnly ? 'No overdue publications to unschedule.' : 'No scheduled publications to unschedule.'}</p>
     {rows.length > 0 && <ul className="assistant-preview">
       {rows.map(row => <li key={row.itemId + ':' + row.destinationId}>
         <strong>#{String(row.number).padStart(3,'0')} {row.title}</strong>
@@ -333,12 +333,12 @@ export function AssistantDialog({ assistant, collections, source, expanded, setE
         </div>
         <div className="assistant-feed" ref={feed} aria-label="Conversation">
           {!turns.length && <div className="assistant-welcome"><h3>What’s on your schedule?</h3>
-            <p className="subtle">See pending or overdue publications, find your last post on a platform, or preview new dates for a collection.</p>
+            <p className="subtle">See pending or overdue publications, find your last post on a platform, or preview new dates, reschedules, and unschedules for a collection.</p>
           </div>}
           {turns.map(({ prompt, result, applied }, index) => <div className="assistant-turn" key={index}>
             {prompt && <p className="assistant-message">{prompt}</p>}
             {result === undefined && <p className="assistant-writing-status" role="status"><span className="assistant-writing-dots" aria-hidden="true"><i /><i /><i /></span>Thinking…</p>}
-            {result === null && <p className="subtle" role="status">Try asking what’s due on a date, when you last posted on a platform, or how to space a collection’s posts.</p>}
+            {result === null && <p className="subtle" role="status">Try asking what’s due on a date, which posts are overdue, when you last posted on a platform, or how to reschedule or unschedule a collection’s posts.</p>}
             {result?.type === 'agenda' && <Agenda {...{result, assistant, source, close:() => setExpanded(false)}} />}
             {result?.type === 'overdueList' && <OverdueList {...{result, assistant, source, close:() => setExpanded(false)}} />}
             {result?.type === 'history' && <PublicationHistory {...{result, collections, assistant, source, close:() => setExpanded(false)}} />}

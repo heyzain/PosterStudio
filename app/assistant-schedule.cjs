@@ -73,7 +73,8 @@ function overduePreview(data, {collectionId, start, intervalDays, currentDay = t
   return {name:collection.name, rows, postCount};
 }
 
-function unschedulePreview(data, {collectionId}) {
+function unschedulePreview(data, {collectionId, overdueOnly = false, currentDay = today()}) {
+  if (overdueOnly) dateOnly(currentDay);
   const collection = activeCollections(data).find(entry => entry.id === collectionId);
   if (!collection) throw new Error('Choose an active collection.');
   const destinations = new Map(collection.destinations.map(destination => [destination.id, destination]));
@@ -82,7 +83,7 @@ function unschedulePreview(data, {collectionId}) {
   let postCount = 0;
   for (const item of items) {
     const records = item.records.filter(record => destinations.has(record.id) && record.selected &&
-      record.status === 'scheduled');
+      record.status === 'scheduled' && (!overdueOnly || (record.planned && record.planned.slice(0,10) < currentDay)));
     if (!records.length) continue;
     postCount++;
     for (const record of records) {

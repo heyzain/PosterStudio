@@ -17,8 +17,9 @@ const tools = [
     start:{type:'string', description:'YYYY-MM-DD for the first post'}, collectionName,
     intervalDays:{type:'integer', description:'Days between posts. Skipping one day means 2. Daily means 1.'},
   }, ['start','intervalDays']),
-  tool('preview_unschedule', 'Preview moving all scheduled publications of one collection back to Draft and removing their planned dates. Use for requests like "scheduled posts ko unschedule kar do" or "draft me daal do".', {
+  tool('preview_unschedule', 'Preview moving scheduled publications of one collection back to Draft and removing their planned dates. Set overdueOnly true when the user names overdue, missed, or past-due posts only. Use for requests like "scheduled posts ko unschedule kar do", "overdue posts ko draft me daal do", or "draft me daal do".', {
     collectionName, useSelectedCollection,
+    overdueOnly:{type:'boolean', description:'True only when the user asks to unschedule past-due, missed, or overdue posts only.'},
   }, []),
   tool('list_overdue_publications', 'List all past-due unpublished publications (planned date before today) across collections, optionally for one collection. Use for questions like "kaunsi posts overdue hain" or "kya miss ho gaya".', {
     collectionName, useSelectedCollection,
@@ -91,7 +92,7 @@ function assistantProvider(file, safeStorage, request = fetch) {
             messages:[{role:'system', content:`You interpret Poster Studio schedule requests. The local date is ${currentDay}.
 Understand English and Roman Urdu. "Aaj" is today, "kal" in a future schedule is tomorrow, "parson" in a future schedule is two days from today. "Aik din chor ke" means every other day.
 Interpret the latest message. Use earlier user messages to resolve follow-ups such as a correction to the start date.
-Call exactly one tool for supported requests. Default to today when no date was given. For rescheduling, default to one post per day when no interval was given. Use preview_unschedule when the user asks to unschedule, unplan, or move scheduled posts back to draft. Use list_overdue_publications when the user asks which posts are past-due, missed, or overdue. Use preview_overdue_schedule only when the user asks to reschedule them; otherwise use preview_collection_schedule.
+Call exactly one tool for supported requests. Default to today when no date was given. For rescheduling, default to one post per day when no interval was given. Use preview_unschedule when the user asks to unschedule, unplan, or move scheduled posts back to draft. Set overdueOnly true when they limit the request to overdue, missed, or past-due posts. Use list_overdue_publications when the user asks which posts are past-due, missed, or overdue. Use preview_overdue_schedule only when the user asks to reschedule them; otherwise use preview_collection_schedule.
 Omit the collection name unless the user actually typed a specific name. If a request is unsupported or ambiguous, respond without calling a tool.`},
             ...messages.map(content => ({role:'user',content}))],
           }),
@@ -119,7 +120,7 @@ Omit the collection name unless the user actually typed a specific name. If a re
           return {type:'schedule', start:dateOnly(args.start), intervalDays:args.intervalDays, collection};
         }
         if (call.name === 'preview_unschedule') {
-          return {type:'unschedule', collection, useSelectedCollection:args.useSelectedCollection === true};
+          return {type:'unschedule', collection, useSelectedCollection:args.useSelectedCollection === true, overdue:args.overdueOnly === true};
         }
         if (call.name === 'list_overdue_publications') {
           return {type:'overdueList', collection, useSelectedCollection:args.useSelectedCollection === true};
