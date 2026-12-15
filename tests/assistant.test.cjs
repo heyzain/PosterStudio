@@ -132,6 +132,28 @@ test('OpenRouter maps overdue reschedule requests to the overdue tool', async t 
   assert.ok(seen.includes('preview_overdue_schedule'));
 });
 
+test('OpenRouter maps overdue list questions to the overdue list tool', async t => {
+  const root = await temporaryDirectory(t);
+  const file = path.join(root, 'openrouter-key.enc');
+  const key = 'sk-or-test-' + 'c'.repeat(24);
+  const safeStorage = {
+    isEncryptionAvailable:() => true,
+    getSelectedStorageBackend:() => 'gnome_libsecret',
+    encryptString:value => Buffer.from(value).reverse(),
+    decryptString:bytes => Buffer.from(bytes).reverse().toString(),
+  };
+  const provider = assistantProvider(file, safeStorage, async (url, options) => {
+    const names = JSON.parse(options.body).tools.map(tool => tool.function.name);
+    assert.ok(names.includes('list_overdue_publications'));
+    return Response.json({choices:[{message:{tool_calls:[{function:{
+      name:'list_overdue_publications', arguments:JSON.stringify({collectionName:'Stories'}),
+    }}]}}]});
+  });
+  await provider.saveKey(key);
+  assert.deepEqual(await provider.interpret(['kaunsi posts overdue hain'], '2026-12-15'),
+    {type:'overdueList', collection:'Stories', useSelectedCollection:false});
+});
+
 test('latest platform publication uses publication dates and returns the same post’s other destinations', () => {
   const linkedin = {id:'linkedin', type:'linkedin', name:'LinkedIn Profile'};
   const site = {id:'site', type:'website', name:'HeyZain'};

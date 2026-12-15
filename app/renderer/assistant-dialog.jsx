@@ -44,7 +44,9 @@ function readChats() {
           Array.isArray(result.rows) && result.rows.every(row => row && typeof row.title === 'string' && typeof row.destination === 'string' &&
             typeof row.planned === 'string' && (!row.planned || Number.isFinite(Date.parse(row.planned))) && typeof row.before === 'string' &&
             (!row.before || Number.isFinite(Date.parse(row.before))));
-        const safeResult = validAgenda || validHistory || validSchedule ? result : null;
+        const validOverdueList = result?.type === 'overdueList' && typeof result.collectionId === 'string' &&
+          typeof result.currentDay === 'string' && Number.isFinite(Date.parse(result.currentDay));
+        const safeResult = validAgenda || validHistory || validSchedule || validOverdueList ? result : null;
         if (safeResult?.type === 'schedule' && safeResult.token) safeResult.token = undefined;
         return {prompt:typeof turn.prompt === 'string' ? turn.prompt : '', result:safeResult,
           applied:turn.applied === true};
@@ -84,6 +86,33 @@ function Agenda({ result, assistant, source, close }) {
           }}>
             {artwork && <img src={source(artwork, 'small')} alt="" loading="lazy" />}
             <span><strong>{item.title}</strong><small>{collection.name} · {labels.get(collection.id).get(destination.id)} · {time || plannedTimeLabel}</small></span>
+            <span className="assistant-open-label">Open post</span>
+          </button>
+        </li>;
+      })}
+    </ul>}
+  </section>;
+}
+
+function OverdueList({ result, assistant, source, close }) {
+  const rows = assistant.overduePublications(result.collectionId, result.currentDay);
+  const labels = new Map();
+  for (const { collection } of rows) {
+    if (!labels.has(collection.id)) labels.set(collection.id, destinationLabels(collection.destinations));
+  }
+  return <section className="assistant-result" aria-label="Overdue publications">
+    <h3>Overdue publications</h3>
+    <p className="subtle">{rows.length ? `${rows.length} overdue publication${rows.length === 1 ? '' : 's'}` : 'No overdue publications.'}</p>
+    {rows.length > 0 && <ul className="assistant-agenda">
+      {rows.map(({ collection, item, record, destination, date, time }) => {
+        const artwork = destinationArtwork(destination, record) ?? item.artwork;
+        return <li key={[collection.id, item.id, destination.id].join(':')}>
+          <button type="button" className="assistant-post" onClick={() => {
+            close();
+            assistant.openPost(collection.id, item.id, destination.id);
+          }}>
+            {artwork && <img src={source(artwork, 'small')} alt="" loading="lazy" />}
+            <span><strong>{item.title}</strong><small>{collection.name} · {labels.get(collection.id).get(destination.id)} · {dateLabel(date)}{time ? ' · ' + time : ''}</small></span>
             <span className="assistant-open-label">Open post</span>
           </button>
         </li>;
@@ -285,13 +314,14 @@ export function AssistantDialog({ assistant, collections, source, expanded, setE
         </div>
         <div className="assistant-feed" ref={feed} aria-label="Conversation">
           {!turns.length && <div className="assistant-welcome"><h3>What’s on your schedule?</h3>
-            <p className="subtle">See pending publications, find your last post on a platform, or preview new dates for a collection.</p>
+            <p className="subtle">See pending or overdue publications, find your last post on a platform, or preview new dates for a collection.</p>
           </div>}
           {turns.map(({ prompt, result, applied }, index) => <div className="assistant-turn" key={index}>
             {prompt && <p className="assistant-message">{prompt}</p>}
             {result === undefined && <p className="assistant-writing-status" role="status"><span className="assistant-writing-dots" aria-hidden="true"><i /><i /><i /></span>Thinking…</p>}
             {result === null && <p className="subtle" role="status">Try asking what’s due on a date, when you last posted on a platform, or how to space a collection’s posts.</p>}
             {result?.type === 'agenda' && <Agenda {...{result, assistant, source, close:() => setExpanded(false)}} />}
+            {result?.type === 'overdueList' && <OverdueList {...{result, assistant, source, close:() => setExpanded(false)}} />}
             {result?.type === 'history' && <PublicationHistory {...{result, collections, assistant, source, close:() => setExpanded(false)}} />}
             {result?.type === 'schedule' && <SchedulePreview result={result} />}
             {result?.type === 'schedule' && result.rows.length > 0 && !result.token && !applied &&
@@ -310,6 +340,10 @@ export function AssistantDialog({ assistant, collections, source, expanded, setE
               setError(''); setPreview('');
               setTurns(previous => [...previous, { result:{type:'agenda', date:keyDate(new Date()), collectionId:''} }]);
             }}>Today’s posts</button>
+            <button type="button" className="button quiet" disabled={Boolean(busy)} onClick={() => {
+              setShowHistory(false); setError(''); setPreview('');
+              setTurns(previous => [...previous, { result:{type:'overdueList', collectionId:selected === 'none' ? '' : selected, currentDay:keyDate(new Date())} }]);
+            }}>Overdue posts</button>
             {configured && <button type="button" className="button quiet" disabled={Boolean(busy)} onClick={() => {
               setInput(schedulePrompt); composer.current?.focus();
             }}>Space posts every other day</button>}

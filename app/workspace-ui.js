@@ -121,6 +121,7 @@ function renderPage() {
       saveKey:value => api.saveAssistantKey(value),
       ask:(messages, id) => api.interpretAssistant(messages, id),
       publications:assistantPublications,
+      overduePublications:assistantOverduePublications,
       apply:async token => apply(await api.applyAssistantSchedule(token)),
       openPost:(collectionId, itemId, destinationId) => {
         currentId = collectionId;
@@ -335,6 +336,24 @@ function assistantPublications(date, collectionId) {
   const events = calendarEventsByDate(collections, date, date, date, '');
   return (events.get(date) ?? []).filter(({record}) => record.status !== 'published')
     .sort((a,b) => a.time.localeCompare(b.time) || a.item.number - b.item.number);
+}
+function assistantOverduePublications(collectionId, currentDay = keyDate(new Date())) {
+  const collections = state.collections.filter(collection => !collection.archived &&
+    (!collectionId || collectionId === collection.id));
+  const rows = [];
+  for (const collection of collections) {
+    const destinations = new Map(collection.destinations.map(destination => [destination.id,destination]));
+    for (const item of collection.items) {
+      if (item.archived) continue;
+      for (const record of item.records) {
+        const destination = destinations.get(record.id);
+        if (!destination || !record.selected || record.status === 'published' || !record.planned) continue;
+        if (record.planned.slice(0,10) >= currentDay) continue;
+        rows.push({collection,item,record,destination,date:record.planned.slice(0,10),time:record.planned.slice(11)});
+      }
+    }
+  }
+  return rows.sort((a,b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time) || a.item.number - b.item.number);
 }
 function calendarView() {
   const year = month.getFullYear(), monthIndex = month.getMonth();

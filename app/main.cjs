@@ -94,6 +94,11 @@ function registerWorkspace(store) {
         const intent = await assistant.interpret(messages, today());
         if (!intent) return null;
         const data = store.state();
+        if (intent.type === 'overdueList') {
+          const collectionId = intent.collection || intent.useSelectedCollection ?
+            findCollection(data, selectedId, intent.collection) : '';
+          return {type:'overdueList', collectionId, currentDay:today()};
+        }
         if (intent.type === 'agenda' || intent.type === 'history') {
           const collectionId = intent.collection || intent.useSelectedCollection ?
             findCollection(data, selectedId, intent.collection) : '';
