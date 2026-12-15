@@ -12,7 +12,7 @@ const {validateImageBytes} = require('./storage.cjs');
 const {createThumbnailCache} = require('./thumbnail-cache.cjs');
 const {entryFormat, readEntryFile, previewEntries} = require('./json-entry.cjs');
 const {assistantProvider} = require('./assistant-provider.cjs');
-const {today, schedulePreview, overduePreview, unschedulePreview, findCollection, latestPublication} = require('./assistant-schedule.cjs');
+const {today, schedulePreview, overduePreview, unschedulePreview, findCollection, localIntent, latestPublication} = require('./assistant-schedule.cjs');
 
 let mainWindow;
 const page = path.join(__dirname,'workspace.html');
@@ -91,7 +91,7 @@ function registerWorkspace(store) {
       assistantBusy = true;
       pendingAssistant = undefined;
       try {
-        const intent = await assistant.interpret(messages, today());
+        const intent = await assistant.interpret(messages, today()) || localIntent(messages.at(-1));
         if (!intent) return null;
         const data = store.state();
         if (intent.type === 'unschedule') {

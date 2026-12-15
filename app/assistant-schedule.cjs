@@ -115,6 +115,16 @@ function findCollection(data, id, name) {
   throw new Error('Choose a collection in the picker or include its name in your message.');
 }
 
+function localIntent(message) {
+  if (typeof message !== 'string') return null;
+  const text = message.toLowerCase();
+  const unschedule = /\b(un[a-z]*dul\w*|unplan\w*)\b/.test(text) || /schedul\w*\s+hata/.test(text) ||
+    (/\bdraft\b/.test(text) && /\b(schedul\w*|posts?)\b/.test(text));
+  if (!unschedule) return null;
+  const overdue = /\b(overdue|past[ -]?due|missed|late)\b/.test(text);
+  return {type:'unschedule', collection:'', useSelectedCollection:true, overdue};
+}
+
 function latestPublication(data, collectionId, query) {
   const search = query.trim().toLowerCase();
   let latest;
@@ -148,4 +158,4 @@ function latestPublication(data, collectionId, query) {
   }};
 }
 
-module.exports = {dateOnly, today, schedulePreview, overduePreview, unschedulePreview, findCollection, latestPublication};
+module.exports = {dateOnly, today, schedulePreview, overduePreview, unschedulePreview, findCollection, localIntent, latestPublication};

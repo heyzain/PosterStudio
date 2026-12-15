@@ -340,3 +340,13 @@ test('OpenRouter retries once when a response has no message', async t => {
     {type:'unschedule', collection:'', useSelectedCollection:false, overdue:true});
   assert.equal(requests, 2);
 });
+
+test('localIntent handles unschedule requests when the model returns no tool call', () => {
+  const {localIntent} = require('../app/assistant-schedule.cjs');
+  assert.deepEqual(localIntent('unshedule kr do sari posts ko jo overdue hain'),
+    {type:'unschedule', collection:'', useSelectedCollection:true, overdue:true});
+  assert.deepEqual(localIntent('scheduled posts ko draft me daal do'),
+    {type:'unschedule', collection:'', useSelectedCollection:true, overdue:false});
+  assert.equal(localIntent('Aaj kya post karna hai?'), null);
+  assert.equal(localIntent('overdue posts dikhao'), null);
+});
