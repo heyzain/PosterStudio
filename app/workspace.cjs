@@ -7,7 +7,7 @@ const {isDeepStrictEqual} = require('node:util');
 const {idPattern, assetPattern, label, text, statuses, dateTime, webUrl, fieldValue, cleanField, createDestination} = require('./destinations.cjs');
 const {readCollectionBackup, backupAssetChecksum} = require('./collection-backup.cjs');
 const {validateImageBytes} = require('./storage.cjs');
-const {schedulePreview} = require('./assistant-schedule.cjs');
+const {schedulePreview, overduePreview} = require('./assistant-schedule.cjs');
 
 const empty = () => ({version:2, collections:[], websites:[]});
 const assetMime = {png:'image/png', jpg:'image/jpeg', webp:'image/webp'};
@@ -534,7 +534,8 @@ class Workspace {
 
   applyAssistantSchedule(options, preview) {
     return this.change(async data => {
-      if (!isDeepStrictEqual(schedulePreview(data, options), preview)) {
+      const fresh = options.mode === 'overdue' ? overduePreview(data, options) : schedulePreview(data, options);
+      if (!isDeepStrictEqual(fresh, preview)) {
         throw new Error('The collection schedule changed. Ask for a fresh preview.');
       }
       const collection = find(data.collections, options.collectionId, 'Collection');

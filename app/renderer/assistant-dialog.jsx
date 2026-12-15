@@ -93,12 +93,13 @@ function Agenda({ result, assistant, source, close }) {
 }
 
 function SchedulePreview({ result }) {
-  const { rows, name, postCount, intervalDays, start } = result;
+  const { rows, name, postCount, intervalDays, start, mode } = result;
   const postsChanged = new Set(rows.map(row => row.itemId)).size;
+  const overdue = mode === 'overdue';
   return <section className="assistant-result" aria-label="Schedule preview">
     <h3>{name}</h3>
     {rows.length ? <>
-      <p className="subtle">{postsChanged} of {postCount} posts to update · {intervalDays === 1 ? 'Daily' : `Every ${intervalDays} days`} from {dateLabel(start)}</p>
+      <p className="subtle">{overdue ? `${rows.length} overdue publication${rows.length === 1 ? '' : 's'} to reschedule` : `${postsChanged} of ${postCount} posts to update`} · {intervalDays === 1 ? 'Daily' : `Every ${intervalDays} days`} from {dateLabel(start)}</p>
       <ul className="assistant-preview">
         {rows.map(row => <li key={row.itemId + ':' + row.destinationId}>
           <strong>#{String(row.number).padStart(3,'0')} {row.title}</strong>
@@ -106,8 +107,7 @@ function SchedulePreview({ result }) {
           <div className="assistant-dates"><PlannedDate value={row.before} /><span aria-label="to">→</span><strong><PlannedDate value={row.planned} /></strong></div>
         </li>)}
       </ul>
-    </> : <p className="subtle">{postCount ? 'Pending posts already match these dates.' : 'There are no planned or ready publications to reschedule.'}</p>}
-  </section>;
+        </> : <p className="subtle">{overdue ? 'No overdue publications to reschedule.' : postCount ? 'Pending posts already match these dates.' : 'There are no planned or ready publications to reschedule.'}</p>}</section>;
 }
 
 function PublicationHistory({ result, collections, assistant, source, close }) {

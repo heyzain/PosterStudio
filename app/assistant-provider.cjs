@@ -17,6 +17,11 @@ const tools = [
     start:{type:'string', description:'YYYY-MM-DD for the first post'}, collectionName,
     intervalDays:{type:'integer', description:'Days between posts. Skipping one day means 2. Daily means 1.'},
   }, ['start','intervalDays']),
+  tool('preview_overdue_schedule', 'Preview rescheduling only the past-due unpublished posts (planned date before today) of one collection, in post-number order, starting from a date (default today). Use for requests like "miss ho gayi posts aaj se schedule karo" or "overdue posts ko every other day set karo".', {
+    start:{type:'string', description:'YYYY-MM-DD for the first overdue post. Default to today.'},
+    intervalDays:{type:'integer', description:'Days between posts. Skipping one day means 2. Daily means 1.'},
+    collectionName,
+  }, ['start','intervalDays']),
   tool('latest_publication', 'Find the latest published post on a destination and show the other destinations on the same post. Use for questions like "LinkedIn pe last post kab ki thi aur us ke saath aur konsa platform tha?"', {
     destination:{type:'string', description:'Platform type or destination name, e.g. LinkedIn, Facebook, Pinterest, or a named website.'},
     collectionName, useSelectedCollection,
@@ -80,7 +85,7 @@ function assistantProvider(file, safeStorage, request = fetch) {
             messages:[{role:'system', content:`You interpret Poster Studio schedule requests. The local date is ${currentDay}.
 Understand English and Roman Urdu. "Aaj" is today, "kal" in a future schedule is tomorrow, "parson" in a future schedule is two days from today. "Aik din chor ke" means every other day.
 Interpret the latest message. Use earlier user messages to resolve follow-ups such as a correction to the start date.
-Call exactly one tool for supported requests. Default to today when no date was given. For rescheduling, default to one post per day when no interval was given.
+Call exactly one tool for supported requests. Default to today when no date was given. For rescheduling, default to one post per day when no interval was given. Use preview_overdue_schedule only when the user talks about past-due, missed, or overdue posts; otherwise use preview_collection_schedule.
 Omit the collection name unless the user actually typed a specific name. If a request is unsupported or ambiguous, respond without calling a tool.`},
             ...messages.map(content => ({role:'user',content}))],
           }),
@@ -106,6 +111,9 @@ Omit the collection name unless the user actually typed a specific name. If a re
         }
         if (call.name === 'preview_collection_schedule' && Number.isInteger(args.intervalDays)) {
           return {type:'schedule', start:dateOnly(args.start), intervalDays:args.intervalDays, collection};
+        }
+        if (call.name === 'preview_overdue_schedule' && Number.isInteger(args.intervalDays)) {
+          return {type:'overdue', start:dateOnly(args.start), intervalDays:args.intervalDays, collection};
         }
         if (call.name === 'latest_publication' && typeof args.destination === 'string' &&
             args.destination.trim() && args.destination.length <= 150) {

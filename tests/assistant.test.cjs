@@ -5,7 +5,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const os = require('node:os');
 const {Workspace} = require('../app/workspace.cjs');
-const {schedulePreview, findCollection, latestPublication} = require('../app/assistant-schedule.cjs');
+const {schedulePreview, overduePreview, findCollection, latestPublication} = require('../app/assistant-schedule.cjs');
 const {assistantProvider} = require('../app/assistant-provider.cjs');
 
 async function temporaryDirectory(t) {
@@ -68,6 +68,68 @@ test('a conflicting edit between preview and confirmation prevents the entire up
   const current = await store.setPublication(collection.id,last.id,destination.id,'plan','2026-12-02');
   await assert.rejects(store.applyAssistantSchedule(options, preview), /schedule changed/);
   assert.deepEqual(store.state(), current);
+});
+
+test('overdue preview reschedules only past-due pending posts from the start date', async t => {
+  const store = new Workspace(await temporaryDirectory(t));
+  await store.init();
+  const [collection] = (await store.saveCollection(null, {
+    name:'Story posters', destinations:[{type:'facebook'},{type:'pinterest'}],
+  })).collections;
+  const [facebook, pinterest] = collection.destinations;
+  await store.saveItem(collection.id, {title:'Missed', records:[
+    {id:facebook.id, selected:true, status:'scheduled', planned:'2026-12-10T09:30'},
+    {id:pinterest.id, selected:true, status:'scheduled', planned:'2026-12-11'},
+  ]});
+  await store.saveItem(collection.id, {title:'Future', records:[
+    {id:facebook.id, selected:true, status:'scheduled', planned:'2026-12-20T08:00'},
+  ]});
+  await store.saveItem(collection.id, {title:'Already published', records:[
+    {id:facebook.id, selected:true, status:'published', planned:'2026-12-01T07:00', published:'2026-12-01T07:05'},
+  ]});
+  const options = {mode:'overdue', collectionId:collection.id, start:'2026-12-15', intervalDays:2, currentDay:'2026-12-15'};
+  const original = store.state();
+  const preview = overduePreview(original, options);
+  assert.deepEqual(preview.rows.map(row => [row.title,row.destination,row.before,row.planned]), [
+    ['Missed','Facebook','2026-12-10T09:30','2026-12-15T09:30'],
+    ['Missed','Pinterest','2026-12-11','2026-12-15'],
+  ]);
+  assert.deepEqual(overduePreview({...original, collections:[{...collection,
+    items:collection.items.map(item => item.title === 'Missed' ? {...item, archived:true} : item)}]}, options).rows, []);
+  const saved = await store.applyAssistantSchedule(options, preview);
+  const missed = saved.collections[0].items.find(item => item.title === 'Missed');
+  assert.deepEqual(missed.records.map(record => [record.id,record.status,record.planned]), [
+    [facebook.id,'scheduled','2026-12-15T09:30'],
+    [pinterest.id,'scheduled','2026-12-15'],
+  ]);
+  const future = saved.collections[0].items.find(item => item.title === 'Future');
+  assert.equal(future.records[0].planned, '2026-12-20T08:00');
+  assert.deepEqual(overduePreview(saved, options).rows, []);
+  await assert.rejects(store.applyAssistantSchedule(options, preview), /schedule changed/);
+});
+
+test('OpenRouter maps overdue reschedule requests to the overdue tool', async t => {
+  const root = await temporaryDirectory(t);
+  const file = path.join(root, 'openrouter-key.enc');
+  const key = 'sk-or-test-' + 'b'.repeat(24);
+  const safeStorage = {
+    isEncryptionAvailable:() => true,
+    getSelectedStorageBackend:() => 'gnome_libsecret',
+    encryptString:value => Buffer.from(value).reverse(),
+    decryptString:bytes => Buffer.from(bytes).reverse().toString(),
+  };
+  let seen;
+  const provider = assistantProvider(file, safeStorage, async (url, options) => {
+    seen = JSON.parse(options.body).tools.map(tool => tool.function.name);
+    return Response.json({choices:[{message:{tool_calls:[{function:{
+      name:'preview_overdue_schedule',
+      arguments:JSON.stringify({start:'2026-12-15', intervalDays:2, collectionName:'Stories'}),
+    }}]}}]});
+  });
+  await provider.saveKey(key);
+  assert.deepEqual(await provider.interpret(['miss ho gayi posts har doosre din lagao'], '2026-12-15'),
+    {type:'overdue', start:'2026-12-15', intervalDays:2, collection:'Stories'});
+  assert.ok(seen.includes('preview_overdue_schedule'));
 });
 
 test('latest platform publication uses publication dates and returns the same post’s other destinations', () => {

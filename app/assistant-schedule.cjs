@@ -44,6 +44,35 @@ function schedulePreview(data, {collectionId, start, intervalDays}) {
   return {name:collection.name, rows, postCount};
 }
 
+function overduePreview(data, {collectionId, start, intervalDays, currentDay = today()}) {
+  dateOnly(start);
+  dateOnly(currentDay);
+  if (!Number.isInteger(intervalDays) || intervalDays < 1 || intervalDays > 365) {
+    throw new Error('Choose a gap between 1 and 365 days between posts.');
+  }
+  const collection = activeCollections(data).find(entry => entry.id === collectionId);
+  if (!collection) throw new Error('Choose an active collection.');
+  const destinations = new Map(collection.destinations.map(destination => [destination.id, destination]));
+  const items = collection.items.filter(item => !item.archived).sort((a,b) => a.number - b.number);
+  const date = new Date(start + 'T00:00:00Z');
+  const rows = [];
+  let postCount = 0;
+  for (const item of items) {
+    const records = item.records.filter(record => destinations.has(record.id) && record.selected &&
+      record.status !== 'published' && record.planned && record.planned.slice(0,10) < currentDay);
+    if (!records.length) continue;
+    const day = dateOnly(date.toISOString().split('T')[0]);
+    postCount++;
+    for (const record of records) {
+      const planned = day + record.planned.slice(10);
+      rows.push({itemId:item.id, title:item.title, number:item.number, destinationId:record.id,
+        destination:destinations.get(record.id).name, before:record.planned, status:record.status, planned});
+    }
+    date.setUTCDate(date.getUTCDate() + intervalDays);
+  }
+  return {name:collection.name, rows, postCount};
+}
+
 function findCollection(data, id, name) {
   const collections = activeCollections(data);
   if (name) {
@@ -91,4 +120,4 @@ function latestPublication(data, collectionId, query) {
   }};
 }
 
-module.exports = {dateOnly, today, schedulePreview, findCollection, latestPublication};
+module.exports = {dateOnly, today, schedulePreview, overduePreview, findCollection, latestPublication};
