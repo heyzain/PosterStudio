@@ -304,3 +304,17 @@ test('OpenRouter interprets user messages without receiving stored workspace dat
   await assert.rejects(provider.interpret(['Today?'], '2026-11-28'), /Add your OpenRouter key/);
   assert.equal(requests, 3);
 });
+
+test('findCollection uses the picker selection and tolerates name variants', () => {
+  const data = {collections:[
+    {id:'one', name:'Zavi, Mira and Pip', archived:false},
+    {id:'two', name:'Ordinary in Ink', archived:false},
+  ]};
+  assert.equal(findCollection(data, 'one', ''), 'one');
+  assert.equal(findCollection(data, '', 'Zavi, Mira and Pip'), 'one');
+  assert.equal(findCollection(data, '', 'zavi mira and pip collection'), 'one');
+  assert.equal(findCollection(data, '', 'Zavi, Mira & Pip'), 'one');
+  assert.equal(findCollection(data, '', 'Ordinary'), 'two');
+  assert.throws(() => findCollection(data, '', 'Missing'), /Could not find that collection/);
+  assert.throws(() => findCollection(data, '', ''), /Choose a collection/);
+});

@@ -95,9 +95,7 @@ function registerWorkspace(store) {
         if (!intent) return null;
         const data = store.state();
         if (intent.type === 'unschedule') {
-          const collectionId = intent.collection || intent.useSelectedCollection ?
-            findCollection(data, selectedId, intent.collection) :
-            findCollection(data, intent.collection);
+          const collectionId = findCollection(data, selectedId, intent.collection);
           const options = {collectionId, ...(intent.overdue ? {overdueOnly:true, currentDay:today()} : {})};
           const preview = unschedulePreview(data, options);
           const token = preview.rows.length ? randomUUID() : undefined;

@@ -97,7 +97,14 @@ function unschedulePreview(data, {collectionId, overdueOnly = false, currentDay 
 function findCollection(data, id, name) {
   const collections = activeCollections(data);
   if (name) {
-    const matches = collections.filter(entry => entry.name.trim().toLowerCase() === name.trim().toLowerCase());
+    const clean = value => value.trim().toLowerCase().replace(/&/g, ' and ').replace(/\s+collection$/, '')
+      .replace(/[^a-z0-9]+/g, ' ').trim();
+    const wanted = clean(name);
+    const exact = collections.filter(entry => entry.name.trim().toLowerCase() === name.trim().toLowerCase() || clean(entry.name) === wanted);
+    const matches = exact.length ? exact : collections.filter(entry => {
+      const candidate = clean(entry.name);
+      return wanted.length > 2 && (candidate.includes(wanted) || wanted.includes(candidate));
+    });
     if (matches.length === 1) return matches[0].id;
     if (matches.some(entry => entry.id === id)) return id;
     throw new Error(matches.length ? 'Several collections have that name. Choose one in the collection picker.' :
