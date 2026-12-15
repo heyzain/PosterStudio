@@ -113,10 +113,10 @@ test('OpenRouter maps overdue reschedule requests to the overdue tool', async t 
   const file = path.join(root, 'openrouter-key.enc');
   const key = 'sk-or-test-' + 'b'.repeat(24);
   const safeStorage = {
-    isEncryptionAvailable:() => true,
+    isAsyncEncryptionAvailable:async () => true,
     getSelectedStorageBackend:() => 'gnome_libsecret',
-    encryptString:value => Buffer.from(value).reverse(),
-    decryptString:bytes => Buffer.from(bytes).reverse().toString(),
+    encryptStringAsync:async value => Buffer.from(value).reverse(),
+    decryptStringAsync:async bytes => ({result:Buffer.from(bytes).reverse().toString(), shouldReEncrypt:false}),
   };
   let seen;
   const provider = assistantProvider(file, safeStorage, async (url, options) => {
@@ -137,10 +137,10 @@ test('OpenRouter maps overdue list questions to the overdue list tool', async t 
   const file = path.join(root, 'openrouter-key.enc');
   const key = 'sk-or-test-' + 'c'.repeat(24);
   const safeStorage = {
-    isEncryptionAvailable:() => true,
+    isAsyncEncryptionAvailable:async () => true,
     getSelectedStorageBackend:() => 'gnome_libsecret',
-    encryptString:value => Buffer.from(value).reverse(),
-    decryptString:bytes => Buffer.from(bytes).reverse().toString(),
+    encryptStringAsync:async value => Buffer.from(value).reverse(),
+    decryptStringAsync:async bytes => ({result:Buffer.from(bytes).reverse().toString(), shouldReEncrypt:false}),
   };
   const provider = assistantProvider(file, safeStorage, async (url, options) => {
     const names = JSON.parse(options.body).tools.map(tool => tool.function.name);
@@ -193,10 +193,10 @@ test('OpenRouter maps unschedule requests to the unschedule tool', async t => {
   const file = path.join(root, 'openrouter-key.enc');
   const key = 'sk-or-test-' + 'd'.repeat(24);
   const safeStorage = {
-    isEncryptionAvailable:() => true,
+    isAsyncEncryptionAvailable:async () => true,
     getSelectedStorageBackend:() => 'gnome_libsecret',
-    encryptString:value => Buffer.from(value).reverse(),
-    decryptString:bytes => Buffer.from(bytes).reverse().toString(),
+    encryptStringAsync:async value => Buffer.from(value).reverse(),
+    decryptStringAsync:async bytes => ({result:Buffer.from(bytes).reverse().toString(), shouldReEncrypt:false}),
   };
   const provider = assistantProvider(file, safeStorage, async (url, options) => {
     const body = JSON.parse(options.body);
@@ -268,10 +268,10 @@ test('OpenRouter interprets user messages without receiving stored workspace dat
   const file = path.join(root, 'openrouter-key.enc');
   const key = 'sk-or-test-' + 'a'.repeat(24);
   const safeStorage = {
-    isEncryptionAvailable:() => true,
+    isAsyncEncryptionAvailable:async () => true,
     getSelectedStorageBackend:() => 'gnome_libsecret',
-    encryptString:value => Buffer.from(value).reverse(),
-    decryptString:bytes => Buffer.from(bytes).reverse().toString(),
+    encryptStringAsync:async value => Buffer.from(value).reverse(),
+    decryptStringAsync:async bytes => ({result:Buffer.from(bytes).reverse().toString(), shouldReEncrypt:false}),
   };
   let requests = 0;
   const provider = assistantProvider(file, safeStorage, async (url, options) => {
@@ -322,10 +322,10 @@ test('findCollection uses the picker selection and tolerates name variants', () 
 test('OpenRouter retries once when a response has no message', async t => {
   const file = path.join(await temporaryDirectory(t), 'key.enc');
   const safeStorage = {
-    isEncryptionAvailable:() => true,
+    isAsyncEncryptionAvailable:async () => true,
     getSelectedStorageBackend:() => 'gnome_libsecret',
-    encryptString:value => Buffer.from(value).reverse(),
-    decryptString:bytes => Buffer.from(bytes).reverse().toString(),
+    encryptStringAsync:async value => Buffer.from(value).reverse(),
+    decryptStringAsync:async bytes => ({result:Buffer.from(bytes).reverse().toString(), shouldReEncrypt:false}),
   };
   let requests = 0;
   const provider = assistantProvider(file, safeStorage, async () => {
@@ -386,10 +386,10 @@ test('move date preview moves scheduled posts from one day to another and keeps 
 test('OpenRouter maps move date requests to the move date tool', async t => {
   const file = path.join(await temporaryDirectory(t), 'key.enc');
   const safeStorage = {
-    isEncryptionAvailable:() => true,
+    isAsyncEncryptionAvailable:async () => true,
     getSelectedStorageBackend:() => 'gnome_libsecret',
-    encryptString:value => Buffer.from(value).reverse(),
-    decryptString:bytes => Buffer.from(bytes).reverse().toString(),
+    encryptStringAsync:async value => Buffer.from(value).reverse(),
+    decryptStringAsync:async bytes => ({result:Buffer.from(bytes).reverse().toString(), shouldReEncrypt:false}),
   };
   const provider = assistantProvider(file, safeStorage, async (url, options) => {
     const names = JSON.parse(options.body).tools.map(tool => tool.function.name);
@@ -406,10 +406,10 @@ test('OpenRouter maps move date requests to the move date tool', async t => {
 test('OpenRouter retries empty responses up to three attempts', async t => {
   const file = path.join(await temporaryDirectory(t), 'key.enc');
   const safeStorage = {
-    isEncryptionAvailable:() => true,
+    isAsyncEncryptionAvailable:async () => true,
     getSelectedStorageBackend:() => 'gnome_libsecret',
-    encryptString:value => Buffer.from(value).reverse(),
-    decryptString:bytes => Buffer.from(bytes).reverse().toString(),
+    encryptStringAsync:async value => Buffer.from(value).reverse(),
+    decryptStringAsync:async bytes => ({result:Buffer.from(bytes).reverse().toString(), shouldReEncrypt:false}),
   };
   let requests = 0;
   const provider = assistantProvider(file, safeStorage, async () => {

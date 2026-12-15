@@ -47,17 +47,27 @@ function providerError(code) {
   return new Error('OpenRouter is temporarily unavailable. Try again later.');
 }
 
+async function rewriteKey(file, safeStorage, key) {
+  const staged = file + '.' + randomUUID() + '.tmp';
+  try {
+    await fs.writeFile(staged, await safeStorage.encryptStringAsync(key), {flag:'wx', mode:0o600});
+    await fs.rename(staged, file);
+  } catch { /* Keep the old key file if the re-encryption fails. */ }
+  finally { await fs.rm(staged, {force:true}).catch(() => {}); }
+}
+
 function assistantProvider(file, safeStorage, request = fetch) {
-  const canEncrypt = () => safeStorage.isEncryptionAvailable() &&
+  const canEncrypt = async () => await safeStorage.isAsyncEncryptionAvailable() &&
     (process.platform !== 'linux' || !['basic_text','unknown'].includes(safeStorage.getSelectedStorageBackend()));
   async function readKey() {
     const encrypted = await fs.readFile(file).catch(error => {
       if (error.code !== 'ENOENT') throw error;
     });
     if (!encrypted) throw new Error('Add your OpenRouter key in Settings to send a message.');
-    if (!canEncrypt()) throw new Error('Secure key storage is unavailable. Unlock your system key store and try again.');
+    if (!await canEncrypt()) throw new Error('Secure key storage is unavailable. Unlock your system key store and try again.');
     try {
-      const key = safeStorage.decryptString(encrypted);
+      const {result:key, shouldReEncrypt} = await safeStorage.decryptStringAsync(encrypted);
+      if (shouldReEncrypt) await rewriteKey(file, safeStorage, key);
       if (keyPattern.test(key)) return key;
     } catch { /* Let Settings replace a key that can no longer be read. */ }
     throw new Error('Open Settings and replace the saved OpenRouter key.');
@@ -68,16 +78,16 @@ function assistantProvider(file, safeStorage, request = fetch) {
         if (error.code === 'ENOENT') return false;
         throw error;
       });
-      return {configured, secureStorage:canEncrypt()};
+      return {configured, secureStorage:await canEncrypt()};
     },
     async saveKey(value) {
       if (value === '') return fs.rm(file, {force:true});
       const key = typeof value === 'string' ? value.trim() : '';
       if (!keyPattern.test(key)) throw new Error('Enter a valid OpenRouter API key.');
-      if (!canEncrypt()) throw new Error('Secure key storage is unavailable on this device.');
+      if (!await canEncrypt()) throw new Error('Secure key storage is unavailable on this device.');
       const staged = file + '.' + randomUUID() + '.tmp';
       try {
-        await fs.writeFile(staged, safeStorage.encryptString(key), {flag:'wx', mode:0o600});
+        await fs.writeFile(staged, await safeStorage.encryptStringAsync(key), {flag:'wx', mode:0o600});
         await fs.rename(staged, file);
       } finally { await fs.rm(staged, {force:true}).catch(() => {}); }
     },
