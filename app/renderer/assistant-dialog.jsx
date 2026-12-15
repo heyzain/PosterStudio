@@ -229,6 +229,7 @@ export function AssistantDialog({ assistant, collections, source, expanded, setE
   const [showHistory, setShowHistory] = useState(false);
   const [preview, setPreview] = useState('');
   const [busy, setBusy] = useState('');
+  const [slow, setSlow] = useState(false);
   const [error, setError] = useState('');
   const feed = useRef(null);
   const composer = useRef(null);
@@ -251,6 +252,12 @@ export function AssistantDialog({ assistant, collections, source, expanded, setE
   }, [turns.length, chatId]);
 
   useEffect(() => { saveChats(chats); }, [chats]);
+
+  useEffect(() => {
+    if (busy !== 'asking') { setSlow(false); return; }
+    const timer = setTimeout(() => setSlow(true), 6000);
+    return () => clearTimeout(timer);
+  }, [busy]);
 
   useEffect(() => {
     if (!chatId || !turns.length || busy) return;
@@ -360,8 +367,8 @@ export function AssistantDialog({ assistant, collections, source, expanded, setE
           </div>}
           {turns.map(({ prompt, result, applied }, index) => <div className="assistant-turn" key={index}>
             {prompt && <p className="assistant-message">{prompt}</p>}
-            {result === undefined && <p className="assistant-writing-status" role="status"><span className="assistant-writing-dots" aria-hidden="true"><i /><i /><i /></span>Thinking…</p>}
-            {result === null && <p className="subtle" role="status">Try asking what’s due on a date, which posts are overdue, when you last posted on a platform, or how to reschedule, move to another date, or unschedule a collection’s posts.</p>}
+            {result === undefined && <p className="assistant-writing-status" role="status"><span className="assistant-writing-dots" aria-hidden="true"><i /><i /><i /></span>{slow ? 'Still checking your request… This can take a few seconds.' : 'Thinking…'}</p>}
+            {result === null && <p className="subtle assistant-fallback" role="status">I could not match that to a calendar action. Try asking what’s due on a date, which posts are overdue, when you last posted on a platform, or how to reschedule, move, or unschedule posts.</p>}
             {result?.type === 'agenda' && <Agenda {...{result, assistant, source, close:() => setExpanded(false)}} />}
             {result?.type === 'overdueList' && <OverdueList {...{result, assistant, source, close:() => setExpanded(false)}} />}
             {result?.type === 'history' && <PublicationHistory {...{result, collections, assistant, source, close:() => setExpanded(false)}} />}
@@ -402,7 +409,7 @@ export function AssistantDialog({ assistant, collections, source, expanded, setE
     </>}
     </div>
     </div>
-    <form className={'assistant-input' + (expanded ? ' assistant-input-expanded' : '')} onSubmit={event => {
+    <form className={'assistant-input' + (expanded ? ' assistant-input-expanded' : '')} aria-busy={busy === 'asking' || undefined} onSubmit={event => {
       event.preventDefault(); if (!expanded) setExpanded(true); void send(input);
     }}>
       {!expanded && <span className="assistant-spark"><AssistantIcon name="sparkles" /></span>}
@@ -414,7 +421,10 @@ export function AssistantDialog({ assistant, collections, source, expanded, setE
           }
         }} />
       {!expanded && <button type="button" className="assistant-icon-button assistant-expand" aria-label="Expand assistant" onClick={() => setExpanded(true)}><AssistantIcon name="up" /></button>}
-      <button className="button primary assistant-send" disabled={Boolean(busy) || !input.trim() || !configured} aria-label="Send message">{busy === 'asking' ? '…' : <AssistantIcon name="send" />}</button>
+      <button className={'button primary assistant-send' + (busy === 'asking' ? ' is-sending' : '')} disabled={Boolean(busy) || !input.trim() || !configured}
+        aria-label={busy === 'asking' ? 'Sending message' : 'Send message'} aria-busy={busy === 'asking' || undefined}>
+        {busy === 'asking' ? <span className="assistant-writing-dots" aria-hidden="true"><i /><i /><i /></span> : <AssistantIcon name="send" />}
+      </button>
     </form>
   </section>;
 }
