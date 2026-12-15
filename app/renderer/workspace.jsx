@@ -478,10 +478,11 @@ function Calendar({ monthTitle, destinationChoices, labels, collections, calenda
               : `${publishedCount} of ${count} publications published`;
             return (
               <Action key={key} name="day" value={key} className={'calendar-day' + (outside ? ' day-outside' : '')}
+                data-state={count > 0 ? (complete ? 'complete' : overdue ? 'overdue' : 'pending') : undefined}
                 aria-current={today ? 'date' : undefined} aria-label={`${key}, ${summary}`} title={summary}
                 aria-pressed={selected} aria-controls="calendar-agenda">
                 <time dateTime={key}>{date}</time>
-                {count > 0 && <span className="day-count" data-complete={complete || undefined} data-overdue={overdue || undefined} aria-hidden="true">
+                {count > 0 && <span className="day-count" data-complete={complete || undefined} data-overdue={!complete && overdue || undefined} data-pending={!complete && !overdue || undefined} aria-hidden="true">
                   {complete && <Icon path={paths.check} />}
                   {!complete && overdue && <Icon path={paths.alert} />}
                   {publishedCount === 0 && !overdue && <Icon path={paths.clock} />}
@@ -499,7 +500,7 @@ function Calendar({ monthTitle, destinationChoices, labels, collections, calenda
           {rows.map(({ collection, item, record, destination, date, time, overdue }) => {
             const key = [collection.id, item.id, destination.id].join(':');
             const published = record.status === 'published';
-            return <li className="agenda-item" key={key}>
+            return <li className="agenda-item" key={key} data-overdue={overdue || undefined}>
               <PostRow name="calendar-item" value={key} post={item}
                 trailing={<PlatformBadge destination={destination} label={labels.get(destination.id)} {...visuals} />} {...visuals}>
                 <span className="post-card-meta">{collection.name}</span>

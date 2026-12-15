@@ -45,6 +45,13 @@ svg {
   --muted: var(--secondary);
   --well: var(--card-inset);
   --danger: #973f2f;
+  --danger-soft: #fbe6e1;
+  --ok: #2f6b45;
+  --ok-soft: #e4f1e5;
+  --warn: #8a5a12;
+  --warn-soft: #fbefd5;
+  --info: #2c5d8f;
+  --info-soft: #e3edf7;
   --on-accent: #fffefa;
   --accent-line: var(--line);
   --editorial: var(--active-ink);
@@ -173,7 +180,14 @@ svg {
   --close-bg: #4e302c;
   --close-ink: #ffb9aa;
   --base: #1a1a1a;
-  --danger: #ffb9aa;
+  --danger: #ff9c8a;
+  --danger-soft: #472a26;
+  --ok: #86e0a4;
+  --ok-soft: #23392c;
+  --warn: #f5cd7a;
+  --warn-soft: #41351f;
+  --info: #8fc3f5;
+  --info-soft: #253447;
 }
 
 .studio-main { width: min(1096px, calc(100% - 88px)); margin-inline: auto; }
@@ -355,7 +369,12 @@ svg {
 .calendar-day time { display: grid; place-items: center; width: 24px; height: 24px; }
 .calendar-day:hover { background: var(--card-inset); }
 .calendar-day:focus-visible { position: relative; outline-offset: -3px; }
+.calendar-day:not(.day-outside)[data-state="complete"] { background: color-mix(in srgb, var(--ok) 8%, transparent); }
+.calendar-day:not(.day-outside)[data-state="overdue"] { background: color-mix(in srgb, var(--danger) 7%, transparent); }
+.calendar-day:not(.day-outside):hover { background: var(--card-inset); }
 .calendar-day[aria-pressed="true"] { background: var(--active); }
+.calendar-day:not(.day-outside)[data-state="complete"][aria-pressed="true"] { background: color-mix(in srgb, var(--ok) 20%, var(--panel)); }
+.calendar-day:not(.day-outside)[data-state="overdue"][aria-pressed="true"] { background: color-mix(in srgb, var(--danger) 18%, var(--panel)); }
 .calendar-day[aria-pressed="true"] time { color: var(--active-ink); font-size: 15px; font-weight: 750; }
 .calendar-day[aria-current="date"] time { border-radius: 50%; background: var(--accent); color: var(--on-accent); font-weight: 700; }
 .day-count {
@@ -373,11 +392,20 @@ svg {
   font-weight: 650;
   font-variant-numeric: tabular-nums;
 }
-.day-count[data-complete] { background: var(--active); color: var(--active-ink); }
+.day-count[data-complete] {
+  border-color: color-mix(in srgb, var(--ok) 35%, transparent);
+  background: var(--ok-soft);
+  color: var(--ok);
+}
 .day-count[data-overdue] {
-  border-color: color-mix(in srgb, var(--danger) 35%, transparent);
-  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  border-color: color-mix(in srgb, var(--danger) 40%, transparent);
+  background: var(--danger-soft);
   color: var(--danger);
+}
+.day-count[data-pending] {
+  border-color: color-mix(in srgb, var(--warn) 35%, transparent);
+  background: var(--warn-soft);
+  color: var(--warn);
 }
 .day-count svg { width: 11px; height: 11px; stroke-width: 2; }
 .cal-nav { display: flex; gap: 6px; }
@@ -426,9 +454,13 @@ svg {
 .post-card-meta.agenda-publication { display: flex; align-items: center; flex-wrap: wrap; gap: 3px 7px; font-variant-numeric: tabular-nums; }
 .agenda-deadline { display: inline-flex; align-items: center; gap: 4px; color: var(--ink); font-size: 13px; font-weight: 750; }
 .agenda-deadline svg { width: 14px; height: 14px; }
-.agenda-status { padding: 2px 6px; border-radius: 999px; background: var(--soft); font-weight: 600; }
-.agenda-status[data-status="published"] { background: var(--active); color: var(--active-ink); }
-.agenda-status[data-overdue] { background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger); }
+.agenda-status { padding: 2px 7px; border-radius: 999px; background: var(--soft); color: var(--secondary); font-weight: 650; }
+.agenda-status[data-status="published"] { background: var(--ok-soft); color: var(--ok); }
+.agenda-status[data-status="scheduled"] { background: var(--info-soft); color: var(--info); }
+.agenda-status[data-status="ready"] { background: var(--warn-soft); color: var(--warn); }
+.agenda-status[data-overdue] { background: var(--danger-soft); color: var(--danger); }
+.agenda-item[data-overdue] { border-color: color-mix(in srgb, var(--danger) 35%, var(--line)); }
+.agenda-item[data-overdue] .agenda-deadline { color: var(--danger); }
 .calendar-agenda .empty { padding: 17px 10px; background: var(--panel); border-radius: 13px; }
 @media (max-width: 900px) {
   .day-count-word { display: none; }
