@@ -151,9 +151,9 @@
 .assistant-input textarea:focus-visible { outline: 0; }
 .assistant-spark { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 15px; background: var(--active); color: var(--active-ink); }
 .assistant-spark svg { width: 24px; height: 24px; }
-.assistant-input .assistant-send { display:grid; place-items:center; width: 40px; height: 40px; min-height: 40px; padding: 0; border: 1px solid var(--accent); border-radius: 50%; background: var(--accent); color: var(--accent-ink); box-shadow: 0 1px 2px #282a231a; }
-.assistant-input .assistant-send:hover:enabled { background: #43513c; border-color: #43513c; }
-.assistant-input .assistant-send:disabled { opacity: .5; background: var(--accent); color: var(--accent-ink); }
+.assistant-input .assistant-send { display:grid; place-items:center; width: 40px; height: 40px; min-height: 40px; padding: 0; border: 1px solid transparent; border-radius: 50%; background: var(--primary-fill, var(--accent)); color: var(--on-accent); box-shadow: 0 1px 2px #282a231a; }
+.assistant-input .assistant-send:hover:enabled { background: var(--primary-hover, #43513c); border-color: var(--primary-hover, #43513c); }
+.assistant-input .assistant-send:disabled { opacity: .45; background: var(--primary-fill, var(--accent)); color: var(--on-accent); }
 .assistant-input .assistant-send svg {
   width: 20px;
   height: 20px;
