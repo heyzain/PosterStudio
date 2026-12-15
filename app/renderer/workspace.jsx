@@ -21,6 +21,7 @@ const paths = {
   calendar: 'M4 6h16v15H4z M8 3v6 M16 3v6 M4 11h16',
   check: 'm5 12 4 4L19 6',
   clock: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z M12 7v5l3 2',
+  alert: 'M12 9v4m0 4h.01M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z',
   right: 'm9 6 6 6-6 6',
   search: 'M15.5 15.5 20 20 M17 11a6 6 0 1 1-12 0 6 6 0 0 1 12 0z',
   copy: 'M8 8h12v12H8z M4 16V4h12',
@@ -469,19 +470,23 @@ function Calendar({ monthTitle, destinationChoices, labels, collections, calenda
       <div className="studio-calendar">
         <div className="cal-head">{['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(label => <span key={label}>{label}</span>)}</div>
         <div className="cal-grid">
-          {days.map(({ date, key, count, publishedCount, today, outside, selected }) => {
+          {days.map(({ date, key, count, publishedCount, overdueCount, today, outside, selected }) => {
             const complete = count > 0 && publishedCount === count;
-            const summary = count ? `${publishedCount} of ${count} publications published` : 'No publications';
+            const overdue = overdueCount > 0;
+            const summary = !count ? 'No publications' : overdue
+              ? `${overdueCount} overdue, ${publishedCount} of ${count} publications published`
+              : `${publishedCount} of ${count} publications published`;
             return (
               <Action key={key} name="day" value={key} className={'calendar-day' + (outside ? ' day-outside' : '')}
                 aria-current={today ? 'date' : undefined} aria-label={`${key}, ${summary}`} title={summary}
                 aria-pressed={selected} aria-controls="calendar-agenda">
                 <time dateTime={key}>{date}</time>
-                {count > 0 && <span className="day-count" data-complete={complete || undefined} aria-hidden="true">
+                {count > 0 && <span className="day-count" data-complete={complete || undefined} data-overdue={overdue || undefined} aria-hidden="true">
                   {complete && <Icon path={paths.check} />}
-                  {publishedCount === 0 && <Icon path={paths.clock} />}
+                  {!complete && overdue && <Icon path={paths.alert} />}
+                  {publishedCount === 0 && !overdue && <Icon path={paths.clock} />}
                   {publishedCount > 0 ? `${publishedCount}/${count}` : count}
-                  <span className="day-count-word">{publishedCount > 0 ? 'published' : 'pending'}</span>
+                  <span className="day-count-word">{publishedCount > 0 ? 'published' : overdue ? 'overdue' : 'pending'}</span>
                 </span>}
               </Action>
             );
@@ -491,7 +496,7 @@ function Calendar({ monthTitle, destinationChoices, labels, collections, calenda
       <section className="calendar-agenda" id="calendar-agenda" aria-labelledby="agenda-title">
         <div className="agenda-heading"><h2 id="agenda-title">{heading}</h2><p role="status">{countLabel(rows.length, 'publication')}</p></div>
         {rows.length ? <ul className="agenda-list">
-          {rows.map(({ collection, item, record, destination, date, time }) => {
+          {rows.map(({ collection, item, record, destination, date, time, overdue }) => {
             const key = [collection.id, item.id, destination.id].join(':');
             const published = record.status === 'published';
             return <li className="agenda-item" key={key}>
@@ -504,7 +509,7 @@ function Calendar({ monthTitle, destinationChoices, labels, collections, calenda
                       {!published && <Icon path={paths.clock} />}{time}
                     </time>}
                   {!time && !published && <span>{plannedTimeLabel}</span>}
-                  <span className="agenda-status" data-status={record.status}>{statusLabels[record.status]}</span>
+                  <span className="agenda-status" data-status={record.status} data-overdue={overdue || undefined}>{overdue ? 'Overdue' : statusLabels[record.status]}</span>
                   {published && record.planned && record.planned !== record.published &&
                     <span>Planned <time dateTime={record.planned}>{plannedDateLabel(record.planned)}</time></span>}
                 </span>

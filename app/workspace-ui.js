@@ -355,16 +355,18 @@ function calendarView() {
     const date = new Date(year,monthIndex,index - offset + 1);
     const key = keyDate(date);
     const entries = events.get(key) ?? [];
+    const publishedCount = entries.filter(({record}) => record.status === 'published').length;
     return {
-      date:date.getDate(), key, count:entries.length,
-      publishedCount:entries.filter(({record}) => record.status === 'published').length,
+      date:date.getDate(), key, count:entries.length, publishedCount,
+      overdueCount:key < today ? entries.length - publishedCount : 0,
       today:key === today, outside:date.getMonth() !== monthIndex, selected:key === selectedDay,
     };
   });
   return {
     monthTitle:first.toLocaleDateString(undefined,{month:'long',year:'numeric'}),
     heading:new Date(selectedDay + 'T12:00').toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'}),
-    rows:(events.get(selectedDay) ?? []).sort((a,b) => a.time.localeCompare(b.time)),
+    rows:(events.get(selectedDay) ?? []).sort((a,b) => a.time.localeCompare(b.time))
+      .map(event => ({...event, overdue:event.date < today && event.record.status !== 'published'})),
     collections, destinationChoices, labels, calendarCollection, calendarDestination, days,
     updateCalendar:({collection,destination}) => {
       if (collection !== undefined) {

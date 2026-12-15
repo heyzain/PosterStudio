@@ -374,6 +374,11 @@ svg {
   font-variant-numeric: tabular-nums;
 }
 .day-count[data-complete] { background: var(--active); color: var(--active-ink); }
+.day-count[data-overdue] {
+  border-color: color-mix(in srgb, var(--danger) 35%, transparent);
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  color: var(--danger);
+}
 .day-count svg { width: 11px; height: 11px; stroke-width: 2; }
 .cal-nav { display: flex; gap: 6px; }
 .cal-nav .quiet { width: 42px; height: 42px; padding: 0; border: 1px solid var(--line); background: var(--panel); }
@@ -423,6 +428,7 @@ svg {
 .agenda-deadline svg { width: 14px; height: 14px; }
 .agenda-status { padding: 2px 6px; border-radius: 999px; background: var(--soft); font-weight: 600; }
 .agenda-status[data-status="published"] { background: var(--active); color: var(--active-ink); }
+.agenda-status[data-overdue] { background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger); }
 .calendar-agenda .empty { padding: 17px 10px; background: var(--panel); border-radius: 13px; }
 @media (max-width: 900px) {
   .day-count-word { display: none; }
