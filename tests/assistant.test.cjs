@@ -318,3 +318,25 @@ test('findCollection uses the picker selection and tolerates name variants', () 
   assert.throws(() => findCollection(data, '', 'Missing'), /Could not find that collection/);
   assert.throws(() => findCollection(data, '', ''), /Choose a collection/);
 });
+
+test('OpenRouter retries once when a response has no message', async t => {
+  const file = path.join(await temporaryDirectory(t), 'key.enc');
+  const safeStorage = {
+    isEncryptionAvailable:() => true,
+    getSelectedStorageBackend:() => 'gnome_libsecret',
+    encryptString:value => Buffer.from(value).reverse(),
+    decryptString:bytes => Buffer.from(bytes).reverse().toString(),
+  };
+  let requests = 0;
+  const provider = assistantProvider(file, safeStorage, async () => {
+    requests++;
+    if (requests === 1) return Response.json({choices:[]});
+    return Response.json({choices:[{message:{tool_calls:[{function:{
+      name:'preview_unschedule', arguments:JSON.stringify({overdueOnly:true}),
+    }}]}}]});
+  });
+  await provider.saveKey('sk-or-testkey1234567890');
+  assert.deepEqual(await provider.interpret(['overdue posts unschedule kar do'], '2026-12-15'),
+    {type:'unschedule', collection:'', useSelectedCollection:false, overdue:true});
+  assert.equal(requests, 2);
+});

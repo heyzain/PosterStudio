@@ -82,29 +82,36 @@ function assistantProvider(file, safeStorage, request = fetch) {
         throw new Error('Use messages up to 1,200 characters and enter API keys only in Settings.');
       }
       const key = await readKey();
-      let response;
-      try {
-        response = await request('https://openrouter.ai/api/v1/chat/completions', {
-          method:'POST', redirect:'error', signal:AbortSignal.timeout(25000),
-          headers:{Authorization:'Bearer ' + key, 'Content-Type':'application/json'},
-          body:JSON.stringify({
-            model:'openrouter/free', max_tokens:700, tools,
-            messages:[{role:'system', content:`You interpret Poster Studio schedule requests. The local date is ${currentDay}.
+      const body = JSON.stringify({
+        model:'openrouter/free', max_tokens:700, tools,
+        messages:[{role:'system', content:`You interpret Poster Studio schedule requests. The local date is ${currentDay}.
 Understand English and Roman Urdu. "Aaj" is today, "kal" in a future schedule is tomorrow, "parson" in a future schedule is two days from today. "Aik din chor ke" means every other day.
 Interpret the latest message. Use earlier user messages to resolve follow-ups such as a correction to the start date.
 Call exactly one tool for supported requests. Default to today when no date was given. For rescheduling, default to one post per day when no interval was given. Use preview_unschedule when the user asks to unschedule, unplan, or move scheduled posts back to draft. Set overdueOnly true when they limit the request to overdue, missed, or past-due posts. Use list_overdue_publications when the user asks which posts are past-due, missed, or overdue. Use preview_overdue_schedule only when the user asks to reschedule them; otherwise use preview_collection_schedule.
 Omit the collection name unless the user actually typed a specific name. If the user typed a collection name, pass it in collectionName as written, even when a collection is selected in the picker. If a request is unsupported or ambiguous, respond without calling a tool.`},
-            ...messages.map(content => ({role:'user',content}))],
-          }),
-        });
-      } catch { throw new Error('Could not reach OpenRouter. Check your connection and try again.'); }
-      if (!response.ok) throw providerError(response.status);
+        ...messages.map(content => ({role:'user',content}))],
+      });
       let payload;
-      try { payload = await response.json(); }
-      catch { throw new Error('Could not read the OpenRouter response. Try again.'); }
+      let attempts = 0;
+      while (attempts < 2) {
+        attempts++;
+        let response;
+        try {
+          response = await request('https://openrouter.ai/api/v1/chat/completions', {
+            method:'POST', redirect:'error', signal:AbortSignal.timeout(25000),
+            headers:{Authorization:'Bearer ' + key, 'Content-Type':'application/json'}, body,
+          });
+        } catch { throw new Error('Could not reach OpenRouter. Check your connection and try again.'); }
+        if (!response.ok) throw providerError(response.status);
+        let parsed;
+        try { parsed = await response.json(); }
+        catch { parsed = null; }
+        const entry = parsed?.choices?.[0];
+        const error = parsed?.error ?? entry?.error;
+        if (error) throw providerError(error.code);
+        if (entry?.message) { payload = parsed; break; }
+      }
       const choice = payload?.choices?.[0];
-      const error = payload?.error ?? choice?.error;
-      if (error) throw providerError(error.code);
       if (!choice?.message) throw new Error('Could not read the OpenRouter response. Try again.');
       const calls = choice.message.tool_calls;
       if (!Array.isArray(calls) || calls.length !== 1) return null;
