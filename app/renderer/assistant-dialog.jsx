@@ -50,7 +50,13 @@ function readChats() {
           Number.isFinite(result.postCount) && Array.isArray(result.rows) &&
           result.rows.every(row => row && typeof row.title === 'string' && typeof row.destination === 'string' &&
             typeof row.before === 'string' && (!row.before || Number.isFinite(Date.parse(row.before))));
-        const safeResult = validAgenda || validHistory || validSchedule || validOverdueList || validUnschedule ? result : null;
+        const validMoveDate = result?.type === 'moveDate' && typeof result.name === 'string' &&
+          Number.isFinite(result.postCount) && typeof result.from === 'string' && Number.isFinite(Date.parse(result.from)) &&
+          typeof result.to === 'string' && Number.isFinite(Date.parse(result.to)) && Array.isArray(result.rows) &&
+          result.rows.every(row => row && typeof row.title === 'string' && typeof row.destination === 'string' &&
+            typeof row.before === 'string' && typeof row.planned === 'string' &&
+            (!row.before || Number.isFinite(Date.parse(row.before))) && (!row.planned || Number.isFinite(Date.parse(row.planned))));
+        const safeResult = validAgenda || validHistory || validSchedule || validOverdueList || validUnschedule || validMoveDate ? result : null;
         if (safeResult?.type === 'schedule' && safeResult.token) safeResult.token = undefined;
         return {prompt:typeof turn.prompt === 'string' ? turn.prompt : '', result:safeResult,
           applied:turn.applied === true};
@@ -61,7 +67,7 @@ function readChats() {
 
 function saveChats(chats) {
   const safeChats = chats.slice(0, 50).map(chat => ({...chat, turns:chat.turns.map(turn => {
-    if (!['schedule','unschedule'].includes(turn.result?.type) || !turn.result.token) return turn;
+    if (!['schedule','unschedule','moveDate'].includes(turn.result?.type) || !turn.result.token) return turn;
     return {...turn, result:{...turn.result, token:undefined}};
   })}));
   try { localStorage.setItem(historyKey, JSON.stringify(safeChats)); } catch { /* Keep the current chat usable when storage is unavailable. */ }
@@ -156,6 +162,23 @@ function SchedulePreview({ result }) {
         </li>)}
       </ul>
         </> : <p className="subtle">{overdue ? 'No overdue publications to reschedule.' : postCount ? 'Pending posts already match these dates.' : 'There are no planned or ready publications to reschedule.'}</p>}</section>;
+}
+
+function MoveDatePreview({ result }) {
+  const { rows, name, collectionId, from, to, postCount } = result;
+  return <section className="assistant-result" aria-label="Move scheduled posts preview">
+    <h3>{name}</h3>
+    {rows.length ? <>
+      <p className="subtle">{postCount} post{postCount === 1 ? '' : 's'} moved from {dateLabel(from)} to {dateLabel(to)}</p>
+      <ul className="assistant-preview">
+        {rows.map(row => <li key={[row.collectionId,row.itemId,row.destinationId].join(':')}>
+          <strong>#{String(row.number).padStart(3,'0')} {row.title}</strong>
+          <span className="subtle">{[!collectionId && row.collection,row.destination].filter(Boolean).join(' · ')}</span>
+          <div className="assistant-dates"><PlannedDate value={row.before} /><span aria-label="to">→</span><strong><PlannedDate value={row.planned} /></strong></div>
+        </li>)}
+      </ul>
+    </> : <p className="subtle">No scheduled publications on {dateLabel(from)}.</p>}
+  </section>;
 }
 
 function PublicationHistory({ result, collections, assistant, source, close }) {
@@ -338,13 +361,14 @@ export function AssistantDialog({ assistant, collections, source, expanded, setE
           {turns.map(({ prompt, result, applied }, index) => <div className="assistant-turn" key={index}>
             {prompt && <p className="assistant-message">{prompt}</p>}
             {result === undefined && <p className="assistant-writing-status" role="status"><span className="assistant-writing-dots" aria-hidden="true"><i /><i /><i /></span>Thinking…</p>}
-            {result === null && <p className="subtle" role="status">Try asking what’s due on a date, which posts are overdue, when you last posted on a platform, or how to reschedule or unschedule a collection’s posts.</p>}
+            {result === null && <p className="subtle" role="status">Try asking what’s due on a date, which posts are overdue, when you last posted on a platform, or how to reschedule, move to another date, or unschedule a collection’s posts.</p>}
             {result?.type === 'agenda' && <Agenda {...{result, assistant, source, close:() => setExpanded(false)}} />}
             {result?.type === 'overdueList' && <OverdueList {...{result, assistant, source, close:() => setExpanded(false)}} />}
             {result?.type === 'history' && <PublicationHistory {...{result, collections, assistant, source, close:() => setExpanded(false)}} />}
             {result?.type === 'schedule' && <SchedulePreview result={result} />}
             {result?.type === 'unschedule' && <UnschedulePreview result={result} />}
-            {result?.type === 'schedule' && result.rows.length > 0 && !result.token && !applied &&
+            {result?.type === 'moveDate' && <MoveDatePreview result={result} />}
+            {['schedule','moveDate'].includes(result?.type) && result.rows.length > 0 && !result.token && !applied &&
               <p className="subtle">Saved preview only. Ask again to create a fresh preview before applying.</p>}
             {applied && <p className="assistant-saved" role="status">Changes saved to Calendar.</p>}
           </div>)}

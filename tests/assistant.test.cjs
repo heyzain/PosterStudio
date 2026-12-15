@@ -5,7 +5,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const os = require('node:os');
 const {Workspace} = require('../app/workspace.cjs');
-const {schedulePreview, overduePreview, unschedulePreview, findCollection, latestPublication} = require('../app/assistant-schedule.cjs');
+const {schedulePreview, overduePreview, unschedulePreview, moveDatePreview, findCollection, latestPublication} = require('../app/assistant-schedule.cjs');
 const {assistantProvider} = require('../app/assistant-provider.cjs');
 
 async function temporaryDirectory(t) {
@@ -349,4 +349,64 @@ test('localIntent handles unschedule requests when the model returns no tool cal
     {type:'unschedule', collection:'', useSelectedCollection:true, overdue:false});
   assert.equal(localIntent('Aaj kya post karna hai?'), null);
   assert.equal(localIntent('overdue posts dikhao'), null);
+});
+
+test('move date preview moves scheduled posts from one day to another and keeps their times', async t => {
+  const store = new Workspace(await temporaryDirectory(t));
+  await store.init();
+  const [collection] = (await store.saveCollection(null, {
+    name:'Story posters', destinations:[{type:'facebook'},{type:'pinterest'}],
+  })).collections;
+  const [facebook, pinterest] = collection.destinations;
+  await store.saveItem(collection.id, {title:'On 17', records:[
+    {id:facebook.id, selected:true, status:'scheduled', planned:'2026-12-17T09:30'},
+    {id:pinterest.id, selected:true, status:'scheduled', planned:'2026-12-18'},
+  ]});
+  await store.saveItem(collection.id, {title:'Published on 17', records:[
+    {id:facebook.id, selected:true, status:'published', planned:'2026-12-17T07:00', published:'2026-12-17T07:05'},
+  ]});
+  const options = {collectionId:'', from:'2026-12-17', to:'2026-12-18'};
+  const original = store.state();
+  const preview = moveDatePreview(original, options);
+  assert.deepEqual(preview.rows.map(row => [row.title,row.destination,row.before,row.planned]), [
+    ['On 17','Facebook','2026-12-17T09:30','2026-12-18T09:30'],
+  ]);
+  assert.equal(preview.postCount, 1);
+  const saved = await store.applyAssistantMove(options, preview);
+  const moved = saved.collections[0].items.find(item => item.title === 'On 17');
+  assert.deepEqual(moved.records.map(record => [record.id,record.status,record.planned]), [
+    [facebook.id,'scheduled','2026-12-18T09:30'],
+    [pinterest.id,'scheduled','2026-12-18'],
+  ]);
+  assert.deepEqual(moveDatePreview(saved, options).rows, []);
+  assert.deepEqual(moveDatePreview(saved, {...options, from:'2026-12-18', to:'2026-12-17'}).rows.length, 2);
+  await assert.rejects(store.applyAssistantMove(options, preview), /schedule changed/);
+});
+
+test('OpenRouter maps move date requests to the move date tool', async t => {
+  const file = path.join(await temporaryDirectory(t), 'key.enc');
+  const safeStorage = {
+    isEncryptionAvailable:() => true,
+    getSelectedStorageBackend:() => 'gnome_libsecret',
+    encryptString:value => Buffer.from(value).reverse(),
+    decryptString:bytes => Buffer.from(bytes).reverse().toString(),
+  };
+  const provider = assistantProvider(file, safeStorage, async (url, options) => {
+    const names = JSON.parse(options.body).tools.map(tool => tool.function.name);
+    assert.ok(names.includes('preview_move_date'));
+    return Response.json({choices:[{message:{tool_calls:[{function:{
+      name:'preview_move_date', arguments:JSON.stringify({from:'2026-12-17', to:'2026-12-18'}),
+    }}]}}]});
+  });
+  await provider.saveKey('sk-or-testkey1234567890');
+  assert.deepEqual(await provider.interpret(['jo posts 17 tareekh k liye scheduled hain un ko 18 pe set kr do'], '2026-12-15'),
+    {type:'moveDate', from:'2026-12-17', to:'2026-12-18', collection:'', useSelectedCollection:false});
+});
+
+test('localIntent handles move date requests when the model returns no tool call', () => {
+  const {localIntent} = require('../app/assistant-schedule.cjs');
+  assert.deepEqual(localIntent('jo posts 17 tareekh k liye schudle hain un ko 18 pe set kr do', '2026-12-15'),
+    {type:'moveDate', from:'2026-12-17', to:'2026-12-18', collection:'', useSelectedCollection:false});
+  assert.equal(localIntent('move posts from 17 to 18', '2026-12-15').type, 'moveDate');
+  assert.equal(localIntent('2 posts schedule karo', '2026-12-15'), null);
 });

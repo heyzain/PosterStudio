@@ -12,7 +12,7 @@ const {validateImageBytes} = require('./storage.cjs');
 const {createThumbnailCache} = require('./thumbnail-cache.cjs');
 const {entryFormat, readEntryFile, previewEntries} = require('./json-entry.cjs');
 const {assistantProvider} = require('./assistant-provider.cjs');
-const {today, schedulePreview, overduePreview, unschedulePreview, findCollection, localIntent, latestPublication} = require('./assistant-schedule.cjs');
+const {today, schedulePreview, overduePreview, unschedulePreview, moveDatePreview, findCollection, localIntent, latestPublication} = require('./assistant-schedule.cjs');
 
 let mainWindow;
 const page = path.join(__dirname,'workspace.html');
@@ -102,6 +102,16 @@ function registerWorkspace(store) {
           if (token) pendingAssistant = {token, kind:'unschedule', options, preview};
           return {type:'unschedule', collectionId, ...options, ...preview, token};
         }
+        if (intent.type === 'moveDate') {
+          const pickerId = data.collections.some(entry => entry.id === selectedId && !entry.archived) ? selectedId : '';
+          const collectionId = intent.collection ? findCollection(data, selectedId, intent.collection) :
+            intent.useSelectedCollection ? findCollection(data, selectedId, '') : pickerId;
+          const options = {collectionId, from:intent.from, to:intent.to};
+          const preview = moveDatePreview(data, options);
+          const token = preview.rows.length ? randomUUID() : undefined;
+          if (token) pendingAssistant = {token, kind:'move', options, preview};
+          return {type:'moveDate', ...options, ...preview, token};
+        }
         if (intent.type === 'overdueList') {
           const collectionId = intent.collection || intent.useSelectedCollection ?
             findCollection(data, selectedId, intent.collection) : '';
@@ -129,6 +139,7 @@ function registerWorkspace(store) {
       const plan = pendingAssistant;
       if (!plan || plan.token !== token) throw new Error('Preview the schedule again.');
       pendingAssistant = undefined;
+      if (plan.kind === 'move') return store.applyAssistantMove(plan.options, plan.preview);
       return plan.kind === 'unschedule' ?
         store.applyAssistantUnschedule(plan.options, plan.preview) :
         store.applyAssistantSchedule(plan.options, plan.preview);

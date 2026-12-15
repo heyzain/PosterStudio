@@ -29,6 +29,11 @@ const tools = [
     intervalDays:{type:'integer', description:'Days between posts. Skipping one day means 2. Daily means 1.'},
     collectionName,
   }, ['start','intervalDays']),
+  tool('preview_move_date', 'Preview moving already scheduled publications from one calendar day to another, keeping their times. Use for requests like "17 tareekh ki posts 18 pe set kar do" or "move scheduled posts from 17 to 18".', {
+    from:{type:'string', description:'YYYY-MM-DD of the day the posts are currently scheduled on.'},
+    to:{type:'string', description:'YYYY-MM-DD of the new day.'},
+    collectionName, useSelectedCollection,
+  }, ['from','to']),
   tool('latest_publication', 'Find the latest published post on a destination and show the other destinations on the same post. Use for questions like "LinkedIn pe last post kab ki thi aur us ke saath aur konsa platform tha?"', {
     destination:{type:'string', description:'Platform type or destination name, e.g. LinkedIn, Facebook, Pinterest, or a named website.'},
     collectionName, useSelectedCollection,
@@ -88,6 +93,7 @@ function assistantProvider(file, safeStorage, request = fetch) {
 Understand English and Roman Urdu. "Aaj" is today, "kal" in a future schedule is tomorrow, "parson" in a future schedule is two days from today. "Aik din chor ke" means every other day.
 Interpret the latest message. Use earlier user messages to resolve follow-ups such as a correction to the start date.
 Call exactly one tool for supported requests. Default to today when no date was given. For rescheduling, default to one post per day when no interval was given. Use preview_unschedule when the user asks to unschedule, unplan, or move scheduled posts back to draft. Set overdueOnly true when they limit the request to overdue, missed, or past-due posts. Use list_overdue_publications when the user asks which posts are past-due, missed, or overdue. Use preview_overdue_schedule only when the user asks to reschedule them; otherwise use preview_collection_schedule.
+Use preview_move_date when the user asks to move or set already scheduled posts from one date to another (for example "17 tareekh wali posts 18 pe set kar do"). Resolve day-of-month numbers such as "17 tareekh" with the local date and pass YYYY-MM-DD values.
 Omit the collection name unless the user actually typed a specific name. If the user typed a collection name, pass it in collectionName as written, even when a collection is selected in the picker. If a request is unsupported or ambiguous, respond without calling a tool.`},
         ...messages.map(content => ({role:'user',content}))],
       });
@@ -134,6 +140,10 @@ Omit the collection name unless the user actually typed a specific name. If the 
         }
         if (call.name === 'preview_overdue_schedule' && Number.isInteger(args.intervalDays)) {
           return {type:'overdue', start:dateOnly(args.start), intervalDays:args.intervalDays, collection};
+        }
+        if (call.name === 'preview_move_date') {
+          return {type:'moveDate', from:dateOnly(args.from), to:dateOnly(args.to), collection,
+            useSelectedCollection:args.useSelectedCollection === true};
         }
         if (call.name === 'latest_publication' && typeof args.destination === 'string' &&
             args.destination.trim() && args.destination.length <= 150) {

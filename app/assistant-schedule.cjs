@@ -94,6 +94,32 @@ function unschedulePreview(data, {collectionId, overdueOnly = false, currentDay 
   return {name:collection.name, rows, postCount};
 }
 
+function moveDatePreview(data, {collectionId = '', from, to}) {
+  dateOnly(from);
+  dateOnly(to);
+  if (from === to) throw new Error('Choose two different dates.');
+  const collections = activeCollections(data).filter(collection => !collectionId || collection.id === collectionId);
+  if (collectionId && !collections.length) throw new Error('Choose an active collection.');
+  const rows = [];
+  const changedItems = new Set();
+  for (const collection of collections) {
+    const destinations = new Map(collection.destinations.map(destination => [destination.id, destination]));
+    for (const item of collection.items.filter(entry => !entry.archived).sort((a,b) => a.number - b.number)) {
+      for (const record of item.records) {
+        const destination = destinations.get(record.id);
+        if (!destination || !record.selected || record.status !== 'scheduled' || !record.planned ||
+            record.planned.slice(0,10) !== from) continue;
+        changedItems.add(collection.id + ':' + item.id);
+        rows.push({collectionId:collection.id, collection:collection.name, itemId:item.id, title:item.title,
+          number:item.number, destinationId:record.id, destination:destination.name,
+          before:record.planned, status:record.status, planned:to + record.planned.slice(10)});
+      }
+    }
+  }
+  return {name:collections.length === 1 ? collections[0].name : 'All collections',
+    collectionId, from, to, rows, postCount:changedItems.size};
+}
+
 function findCollection(data, id, name) {
   const collections = activeCollections(data);
   if (name) {
@@ -115,14 +141,31 @@ function findCollection(data, id, name) {
   throw new Error('Choose a collection in the picker or include its name in your message.');
 }
 
-function localIntent(message) {
+function localIntent(message, currentDay = today()) {
   if (typeof message !== 'string') return null;
   const text = message.toLowerCase();
   const unschedule = /\b(un[a-z]*dul\w*|unplan\w*)\b/.test(text) || /schedul\w*\s+hata/.test(text) ||
     (/\bdraft\b/.test(text) && /\b(schedul\w*|posts?)\b/.test(text));
-  if (!unschedule) return null;
-  const overdue = /\b(overdue|past[ -]?due|missed|late)\b/.test(text);
-  return {type:'unschedule', collection:'', useSelectedCollection:true, overdue};
+  if (unschedule) {
+    const overdue = /\b(overdue|past[ -]?due|missed|late)\b/.test(text);
+    return {type:'unschedule', collection:'', useSelectedCollection:true, overdue};
+  }
+  const scheduling = /\b(schedul\w*|sch\w*d\w*|set|move|shift|transfer|reschedul\w*)\b/.test(text);
+  if (!scheduling) return null;
+  const contextual = [...text.matchAll(/\b(\d{1,2})\s*(?:tareekh|tarikh|tariq|date|ko|pe|par|pr|se|to|from)\b/g)].map(match => Number(match[1]));
+  const days = (contextual.length >= 2 ? contextual : [...text.matchAll(/\b(\d{1,2})\b/g)].map(match => Number(match[1])))
+    .filter(day => day >= 1 && day <= 31);
+  if (days.length < 2) return null;
+  const [fromDay, toDay] = days;
+  const pad = day => String(day).padStart(2, '0');
+  const month = currentDay.slice(0, 7);
+  const valid = value => {
+    const date = new Date(value + 'T00:00:00Z');
+    return !Number.isNaN(date.getTime()) && date.toISOString().slice(0,10) === value;
+  };
+  const from = month + '-' + pad(fromDay), to = month + '-' + pad(toDay);
+  if (!valid(from) || !valid(to) || from === to) return null;
+  return {type:'moveDate', from, to, collection:'', useSelectedCollection:false};
 }
 
 function latestPublication(data, collectionId, query) {
@@ -158,4 +201,4 @@ function latestPublication(data, collectionId, query) {
   }};
 }
 
-module.exports = {dateOnly, today, schedulePreview, overduePreview, unschedulePreview, findCollection, localIntent, latestPublication};
+module.exports = {dateOnly, today, schedulePreview, overduePreview, unschedulePreview, moveDatePreview, findCollection, localIntent, latestPublication};
