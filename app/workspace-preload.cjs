@@ -5,7 +5,7 @@ const methods = [
   'saveItem','setPublication','archiveItem','pickAsset','fetchIcon','copy','openStorage','showArtwork','copyArtworkFolder','exportCollection',
   'discardDraftAssets','cleanUnusedAssets','chooseCollectionBackup','restoreCollectionBackup',
   'saveJsonTemplate','chooseJsonEntry','chooseJsonFolder','previewJsonEntry','importJsonEntry','closeJsonEntry',
-  'assistantSettings','saveAssistantKey','interpretAssistant','applyAssistantPreview',
+  'assistantSettings','saveAssistantKey','interpretAssistant','applyAssistantPreview','undoAssistantPreview',
 ];
 contextBridge.exposeInMainWorld('studio',Object.freeze(Object.fromEntries(
   methods.map(name => [name,(...args) => ipcRenderer.invoke('workspace:' + name,...args)])

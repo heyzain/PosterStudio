@@ -532,7 +532,7 @@ class Workspace {
     });
   }
 
-  applyAssistantSchedule(options, preview) {
+  applyAssistantSchedule(options, preview, undoRecords) {
     return this.change(async data => {
       const fresh = options.mode === 'overdue' ? overduePreview(data, options) : schedulePreview(data, options);
       if (!isDeepStrictEqual(fresh, preview)) {
@@ -547,13 +547,16 @@ class Workspace {
         const index = item.records.findIndex(record => record.id === row.destinationId);
         const record = item.records[index];
         const update = {...record, planned:row.planned, useSharedPlan:false, status:'scheduled'};
-        item.records[index] = await this.cleanRecord(update, record, destinations.get(row.destinationId), item.artwork);
+        const next = await this.cleanRecord(update, record, destinations.get(row.destinationId), item.artwork);
+        item.records[index] = next;
         item.updated = updated;
+        undoRecords?.push({collectionId:options.collectionId, itemId:row.itemId, destinationId:row.destinationId,
+          before:record ? structuredClone(record) : null, after:structuredClone(next)});
       }
     });
   }
 
-  applyAssistantUnschedule(options, preview) {
+  applyAssistantUnschedule(options, preview, undoRecords) {
     return this.change(async data => {
       if (!isDeepStrictEqual(unschedulePreview(data, options), preview)) {
         throw new Error('The collection schedule changed. Ask for a fresh preview.');
@@ -567,13 +570,16 @@ class Workspace {
         const index = item.records.findIndex(record => record.id === row.destinationId);
         const record = item.records[index];
         const update = {...record, planned:'', status:'draft', useSharedPlan:false};
-        item.records[index] = await this.cleanRecord(update, record, destinations.get(row.destinationId), item.artwork);
+        const next = await this.cleanRecord(update, record, destinations.get(row.destinationId), item.artwork);
+        item.records[index] = next;
         item.updated = updated;
+        undoRecords?.push({collectionId:options.collectionId, itemId:row.itemId, destinationId:row.destinationId,
+          before:record ? structuredClone(record) : null, after:structuredClone(next)});
       }
     });
   }
 
-  applyAssistantMove(options, preview) {
+  applyAssistantMove(options, preview, undoRecords) {
     return this.change(async data => {
       if (!isDeepStrictEqual(moveDatePreview(data, options), preview)) {
         throw new Error('The collection schedule changed. Ask for a fresh preview.');
@@ -586,7 +592,41 @@ class Workspace {
         const record = item.records[index];
         const destination = find(collection.destinations, row.destinationId, 'Destination');
         const update = {...record, planned:row.planned, useSharedPlan:false, status:'scheduled'};
-        item.records[index] = await this.cleanRecord(update, record, destination, item.artwork);
+        const next = await this.cleanRecord(update, record, destination, item.artwork);
+        item.records[index] = next;
+        item.updated = updated;
+        undoRecords?.push({collectionId:row.collectionId, itemId:row.itemId, destinationId:row.destinationId,
+          before:record ? structuredClone(record) : null, after:structuredClone(next)});
+      }
+    });
+  }
+
+  async applyAssistantPreview(kind, options, preview) {
+    const undo = [];
+    const state = kind === 'move' ? await this.applyAssistantMove(options, preview, undo) :
+      kind === 'unschedule' ? await this.applyAssistantUnschedule(options, preview, undo) :
+      await this.applyAssistantSchedule(options, preview, undo);
+    return {state, undo};
+  }
+
+  applyAssistantUndo(rows) {
+    if (!Array.isArray(rows) || !rows.length) throw new Error('This change can no longer be undone.');
+    return this.change(async data => {
+      const conflict = 'A post changed after the assistant update, so it cannot be undone.';
+      const restored = [];
+      for (const row of rows) {
+        const collection = find(data.collections, row.collectionId, 'Collection');
+        const item = find(collection.items, row.itemId, 'Content');
+        if (collection.archived || item.archived) throw new Error(conflict);
+        const index = item.records.findIndex(record => record.id === row.destinationId);
+        const current = index >= 0 ? item.records[index] : null;
+        if (!isDeepStrictEqual(current, row.after)) throw new Error(conflict);
+        restored.push({item, index, before:row.before});
+      }
+      const updated = new Date().toISOString();
+      for (const {item, index, before} of restored) {
+        if (before) item.records[index] = structuredClone(before);
+        else item.records.splice(index, 1);
         item.updated = updated;
       }
     });

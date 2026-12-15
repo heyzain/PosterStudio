@@ -122,7 +122,12 @@ function renderPage() {
       ask:(messages, id) => api.interpretAssistant(messages, id),
       publications:assistantPublications,
       overduePublications:assistantOverduePublications,
-      apply:async token => apply(await api.applyAssistantPreview(token)),
+      apply:async token => {
+        const result = await api.applyAssistantPreview(token);
+        apply(result.state);
+        return result.undoToken;
+      },
+      undo:async token => apply(await api.undoAssistantPreview(token)),
       openPost:(collectionId, itemId, destinationId) => {
         currentId = collectionId;
         viewItem(itemId, destinationId);

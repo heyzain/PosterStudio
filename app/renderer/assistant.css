@@ -123,7 +123,10 @@
 .assistant-preview li .subtle { margin: 0; }
 .assistant-dates { display: flex; flex-wrap: wrap; gap: 4px 9px; font-size: 13px; }
 .assistant-preview-actions { justify-content: flex-end; padding-bottom: 7px; border-bottom: 1px solid var(--line); }
-.assistant-saved { color: var(--active-ink); margin: 8px 0 0; font-size: 13px; }
+.assistant-saved-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.assistant-saved { color: var(--active-ink); margin: 0; font-size: 13px; }
+.assistant-undo { padding: 3px 10px; min-height: 26px; font-size: 12px; }
+.assistant-undone { margin: 8px 0 0; color: var(--secondary); font-size: 13px; }
 .assistant-composer { display: grid; gap: 7px; padding: 0 18px 10px; }
 .assistant-composer > .subtle, .assistant-composer > p.error { margin: 0; }
 .assistant-shortcuts { display: flex; flex-wrap: wrap; gap: 5px; }

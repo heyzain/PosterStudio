@@ -47,6 +47,7 @@ function createWindow() {
 function registerWorkspace(store) {
   const assistant = assistantProvider(path.join(app.getPath('userData'),'openrouter-key.enc'), safeStorage);
   let pendingAssistant;
+  const assistantUndos = new Map();
   let assistantBusy = false;
   let restorePreview;
   let jsonSession, importPending = false;
@@ -147,10 +148,18 @@ function registerWorkspace(store) {
       const plan = pendingAssistant;
       if (!plan || plan.token !== token) throw new Error('Preview the schedule again.');
       pendingAssistant = undefined;
-      if (plan.kind === 'move') return store.applyAssistantMove(plan.options, plan.preview);
-      return plan.kind === 'unschedule' ?
-        store.applyAssistantUnschedule(plan.options, plan.preview) :
-        store.applyAssistantSchedule(plan.options, plan.preview);
+      const {state, undo} = await store.applyAssistantPreview(plan.kind, plan.options, plan.preview);
+      const undoToken = randomUUID();
+      assistantUndos.set(undoToken, undo);
+      while (assistantUndos.size > 10) assistantUndos.delete(assistantUndos.keys().next().value);
+      return {state, undoToken};
+    },
+    undoAssistantPreview:async token => {
+      const rows = assistantUndos.get(token);
+      if (!rows) throw new Error('This change can no longer be undone.');
+      const state = await store.applyAssistantUndo(rows);
+      assistantUndos.delete(token);
+      return state;
     },
     saveCollection:(...args) => store.saveCollection(...args),
     archiveCollection:(...args) => store.archiveCollection(...args),

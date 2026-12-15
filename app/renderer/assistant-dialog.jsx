@@ -59,7 +59,7 @@ function readChats() {
         const safeResult = validAgenda || validHistory || validSchedule || validOverdueList || validUnschedule || validMoveDate ? result : null;
         if (safeResult?.type === 'schedule' && safeResult.token) safeResult.token = undefined;
         return {prompt:typeof turn.prompt === 'string' ? turn.prompt : '', result:safeResult,
-          applied:turn.applied === true};
+          applied:turn.applied === true, undone:turn.undone === true};
       }).filter(turn => turn.prompt || turn.result !== undefined)}))
       .slice(0, 50);
   } catch { return []; }
@@ -67,8 +67,10 @@ function readChats() {
 
 function saveChats(chats) {
   const safeChats = chats.slice(0, 50).map(chat => ({...chat, turns:chat.turns.map(turn => {
-    if (!['schedule','unschedule','moveDate'].includes(turn.result?.type) || !turn.result.token) return turn;
-    return {...turn, result:{...turn.result, token:undefined}};
+    const next = {...turn};
+    delete next.undoToken;
+    if (['schedule','unschedule','moveDate'].includes(turn.result?.type) && turn.result.token) next.result = {...turn.result, token:undefined};
+    return next;
   })}));
   try { localStorage.setItem(historyKey, JSON.stringify(safeChats)); } catch { /* Keep the current chat usable when storage is unavailable. */ }
 }
@@ -326,10 +328,25 @@ export function AssistantDialog({ assistant, collections, source, expanded, setE
     setBusy('applying');
     setError('');
     try {
-      await assistant.apply(preview);
-      setTurns(previous => previous.map(entry => entry.result?.token === preview ? { ...entry, applied:true } : entry));
+      const undoToken = await assistant.apply(preview);
+      setTurns(previous => previous.map(entry => entry.result?.token === preview ? { ...entry, applied:true, undone:false, undoToken } : entry));
     } catch (failure) { setError(assistantError(failure)); }
     finally { setPreview(''); setBusy(''); }
+  }
+
+  async function undoApplied(undoToken) {
+    if (busy || !undoToken) return;
+    setBusy('undoing');
+    setError('');
+    try {
+      await assistant.undo(undoToken);
+      setTurns(previous => previous.map(entry => entry.undoToken === undoToken ?
+        { ...entry, applied:false, undone:true, undoToken:'' } : entry));
+    } catch (failure) {
+      setError(assistantError(failure));
+      setTurns(previous => previous.map(entry => entry.undoToken === undoToken ? { ...entry, undoToken:'' } : entry));
+    }
+    finally { setBusy(''); }
   }
 
   return <section className={'assistant-dock' + (expanded ? ' is-expanded' : '')} aria-label="Studio Assistant">
@@ -365,7 +382,7 @@ export function AssistantDialog({ assistant, collections, source, expanded, setE
           {!turns.length && <div className="assistant-welcome"><h3>What’s on your schedule?</h3>
             <p className="subtle">See pending or overdue publications, find your last post on a platform, or preview new dates, reschedules, and unschedules for a collection.</p>
           </div>}
-          {turns.map(({ prompt, result, applied }, index) => <div className="assistant-turn" key={index}>
+          {turns.map(({ prompt, result, applied, undone, undoToken }, index) => <div className="assistant-turn" key={index}>
             {prompt && <p className="assistant-message">{prompt}</p>}
             {result === undefined && <p className="assistant-writing-status" role="status"><span className="assistant-writing-dots" aria-hidden="true"><i /><i /><i /></span>{slow ? 'Still checking your request… This can take a few seconds.' : 'Thinking…'}</p>}
             {result === null && <p className="subtle assistant-fallback" role="status">I could not match that to a calendar action. Try asking what’s due on a date, which posts are overdue, when you last posted on a platform, or how to reschedule, move, or unschedule posts.</p>}
@@ -377,7 +394,11 @@ export function AssistantDialog({ assistant, collections, source, expanded, setE
             {result?.type === 'moveDate' && <MoveDatePreview result={result} />}
             {['schedule','moveDate'].includes(result?.type) && result.rows.length > 0 && !result.token && !applied &&
               <p className="subtle">Saved preview only. Ask again to create a fresh preview before applying.</p>}
-            {applied && <p className="assistant-saved" role="status">Changes saved to Calendar.</p>}
+            {applied && <div className="assistant-saved-row" role="status">
+              <p className="assistant-saved">Changes saved to Calendar.</p>
+              {undoToken && <button type="button" className="button quiet assistant-undo" disabled={Boolean(busy)} onClick={() => undoApplied(undoToken)}>{busy === 'undoing' ? 'Undoing…' : 'Undo'}</button>}
+            </div>}
+            {undone && <p className="assistant-undone" role="status">Changes undone. Posts are back to their earlier dates.</p>}
           </div>)}
         </div>
         <div className="assistant-composer">

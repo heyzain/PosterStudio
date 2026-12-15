@@ -428,3 +428,51 @@ test('localIntent handles move date requests when the model returns no tool call
   assert.equal(localIntent('move posts from 17 to 18', '2026-12-15').type, 'moveDate');
   assert.equal(localIntent('2 posts schedule karo', '2026-12-15'), null);
 });
+
+test('assistant schedule and unschedule changes can be undone', async t => {
+  const store = new Workspace(await temporaryDirectory(t));
+  await store.init();
+  const [collection] = (await store.saveCollection(null, {
+    name:'Story posters', destinations:[{type:'facebook'}],
+  })).collections;
+  const [facebook] = collection.destinations;
+  await store.saveItem(collection.id, {title:'Planned', records:[
+    {id:facebook.id, selected:true, status:'scheduled', planned:'2026-12-15T09:30'},
+  ]});
+  const unscheduleOptions = {collectionId:collection.id};
+  const unscheduled = await store.applyAssistantPreview('unschedule', unscheduleOptions,
+    unschedulePreview(store.state(), unscheduleOptions));
+  assert.deepEqual([unscheduled.undo.length, unscheduled.state.collections[0].items[0].records[0].status], [1,'draft']);
+  const backToScheduled = await store.applyAssistantUndo(unscheduled.undo);
+  const restored = backToScheduled.collections[0].items[0].records[0];
+  assert.deepEqual([restored.status, restored.planned], ['scheduled','2026-12-15T09:30']);
+  const scheduleOptions = {collectionId:collection.id, start:'2026-12-20', intervalDays:2};
+  const scheduled = await store.applyAssistantPreview('schedule', scheduleOptions,
+    schedulePreview(store.state(), scheduleOptions));
+  assert.equal(scheduled.state.collections[0].items[0].records[0].planned, '2026-12-20T09:30');
+  const backToOriginal = await store.applyAssistantUndo(scheduled.undo);
+  const original = backToOriginal.collections[0].items[0].records[0];
+  assert.deepEqual([original.status, original.planned], ['scheduled','2026-12-15T09:30']);
+  assert.throws(() => store.applyAssistantUndo([]), /can no longer be undone/);
+});
+
+test('assistant move undo restores the earlier date and rejects conflicting edits', async t => {
+  const store = new Workspace(await temporaryDirectory(t));
+  await store.init();
+  const [collection] = (await store.saveCollection(null, {
+    name:'Story posters', destinations:[{type:'facebook'}],
+  })).collections;
+  const [facebook] = collection.destinations;
+  const [item] = (await store.saveItem(collection.id, {title:'On 17', records:[
+    {id:facebook.id, selected:true, status:'scheduled', planned:'2026-12-17T09:30'},
+  ]})).collections[0].items;
+  const options = {collectionId:'', from:'2026-12-17', to:'2026-12-18'};
+  const applied = await store.applyAssistantPreview('move', options, moveDatePreview(store.state(), options));
+  assert.equal(applied.state.collections[0].items[0].records[0].planned, '2026-12-18T09:30');
+  const undone = await store.applyAssistantUndo(applied.undo);
+  assert.equal(undone.collections[0].items[0].records[0].planned, '2026-12-17T09:30');
+  const reapplied = await store.applyAssistantPreview('move', options, moveDatePreview(store.state(), options));
+  const edited = await store.setPublication(collection.id, item.id, facebook.id, 'plan', '2026-12-19T11:00');
+  await assert.rejects(store.applyAssistantUndo(reapplied.undo), /changed after the assistant update/);
+  assert.deepEqual(store.state(), edited);
+});
