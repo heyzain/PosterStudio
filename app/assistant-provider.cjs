@@ -99,7 +99,8 @@ Omit the collection name unless the user actually typed a specific name. If the 
       });
       let payload;
       let attempts = 0;
-      while (attempts < 2) {
+      while (attempts < 3) {
+        if (attempts) await new Promise(resolve => setTimeout(resolve, 400 * attempts));
         attempts++;
         let response;
         try {
@@ -118,7 +119,11 @@ Omit the collection name unless the user actually typed a specific name. If the 
         if (entry?.message) { payload = parsed; break; }
       }
       const choice = payload?.choices?.[0];
-      if (!choice?.message) throw new Error('Could not read the OpenRouter response. Try again.');
+      if (!choice?.message) {
+        const error = new Error('Could not read the OpenRouter response. Try again.');
+        error.code = 'ASSISTANT_UNREADABLE';
+        throw error;
+      }
       const calls = choice.message.tool_calls;
       if (!Array.isArray(calls) || calls.length !== 1) return null;
       try {

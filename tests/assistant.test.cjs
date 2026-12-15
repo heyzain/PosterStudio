@@ -403,6 +403,24 @@ test('OpenRouter maps move date requests to the move date tool', async t => {
     {type:'moveDate', from:'2026-12-17', to:'2026-12-18', collection:'', useSelectedCollection:false});
 });
 
+test('OpenRouter retries empty responses up to three attempts', async t => {
+  const file = path.join(await temporaryDirectory(t), 'key.enc');
+  const safeStorage = {
+    isEncryptionAvailable:() => true,
+    getSelectedStorageBackend:() => 'gnome_libsecret',
+    encryptString:value => Buffer.from(value).reverse(),
+    decryptString:bytes => Buffer.from(bytes).reverse().toString(),
+  };
+  let requests = 0;
+  const provider = assistantProvider(file, safeStorage, async () => {
+    requests++;
+    return Response.json({choices:[]});
+  });
+  await provider.saveKey('sk-or-testkey1234567890');
+  await assert.rejects(provider.interpret(['anything'], '2026-12-15'),/Could not read the OpenRouter response/);
+  assert.equal(requests, 3);
+});
+
 test('localIntent handles move date requests when the model returns no tool call', () => {
   const {localIntent} = require('../app/assistant-schedule.cjs');
   assert.deepEqual(localIntent('jo posts 17 tareekh k liye schudle hain un ko 18 pe set kr do', '2026-12-15'),

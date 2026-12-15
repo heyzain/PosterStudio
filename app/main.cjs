@@ -91,7 +91,15 @@ function registerWorkspace(store) {
       assistantBusy = true;
       pendingAssistant = undefined;
       try {
-        const intent = await assistant.interpret(messages, today()) || localIntent(messages.at(-1));
+        let intent;
+        try { intent = await assistant.interpret(messages, today()); }
+        catch (error) {
+          // When OpenRouter sends an empty response, try the local parser before giving up.
+          const fallback = localIntent(messages.at(-1), today());
+          if (!fallback) throw error;
+          intent = fallback;
+        }
+        intent = intent || localIntent(messages.at(-1), today());
         if (!intent) return null;
         const data = store.state();
         if (intent.type === 'unschedule') {
