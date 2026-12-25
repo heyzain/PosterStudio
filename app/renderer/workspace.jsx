@@ -1,5 +1,5 @@
 import * as ToggleGroup from '@radix-ui/react-toggle-group';
-import { createContext, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { attachmentArtwork, destinationArtwork } from './artwork-preview.js';
 import { AssistantDialog } from './assistant-dialog.jsx';
 import { AssistantSettings } from './assistant-settings.jsx';
@@ -43,17 +43,194 @@ function Action({ name, value, className = 'button', children, disabled, ...prop
     disabled={disabled || Boolean(progress)} aria-busy={Boolean(progress) || undefined}>{progress ?? children}</button>;
 }
 
+function PillTabs({ label, items }) {
+  const { dispatch } = useContext(WorkspaceAction);
+  const trackRef = useRef(null);
+  const indicatorRef = useRef(null);
+  const glideRef = useRef(null);
+  const placedRef = useRef(false);
+  const suppressClick = useRef(false);
+  const latest = useRef({ items, dispatch });
+  latest.current = { items, dispatch };
+  const current = (items.find(item => item.current) ?? items[0]).key;
+  const currentRef = useRef(current);
+  currentRef.current = current;
+
+  useLayoutEffect(() => {
+    const track = trackRef.current;
+    const indicator = indicatorRef.current;
+    if (!track || !indicator) return;
+    const place = animate => {
+      const tab = track.querySelector(`[data-key="${CSS.escape(current)}"]`);
+      if (!tab) return;
+      if (!animate) indicator.style.transition = 'none';
+      indicator.style.transform = `translateX(${tab.offsetLeft}px)`;
+      indicator.style.width = `${tab.offsetWidth}px`;
+      indicator.dataset.visible = '';
+      if (!animate) {
+        void indicator.offsetWidth;
+        indicator.style.transition = '';
+      }
+      const left = tab.offsetLeft - 24;
+      const right = tab.offsetLeft + tab.offsetWidth + 24;
+      if (left < track.scrollLeft) track.scrollTo({ left, behavior: animate ? 'smooth' : 'auto' });
+      else if (right > track.scrollLeft + track.clientWidth) track.scrollTo({ left: right - track.clientWidth, behavior: animate ? 'smooth' : 'auto' });
+    };
+    place(placedRef.current);
+    placedRef.current = true;
+    let lastWidth = track.getBoundingClientRect().width;
+    const observer = new ResizeObserver(() => {
+      const width = track.getBoundingClientRect().width;
+      if (Math.abs(width - lastWidth) < 0.5) return;
+      lastWidth = width;
+      place(false);
+    });
+    observer.observe(track);
+    return () => observer.disconnect();
+  }, [current]);
+
+  useEffect(() => {
+    const track = trackRef.current;
+    const glide = glideRef.current;
+    if (!track || !glide) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    let shown = false;
+    const place = tab => {
+      const bounds = track.getBoundingClientRect();
+      const rect = tab.getBoundingClientRect();
+      const x = rect.left - bounds.left + track.scrollLeft - track.clientLeft;
+      const y = rect.top - bounds.top + track.scrollTop - track.clientTop;
+      if (!shown) glide.style.transition = 'opacity 180ms ease';
+      glide.style.transform = `translate(${x}px, ${y}px)`;
+      glide.style.width = `${rect.width}px`;
+      glide.style.height = `${rect.height}px`;
+      if (!shown) {
+        void glide.offsetWidth;
+        glide.style.transition = '';
+        shown = true;
+      }
+      glide.dataset.visible = '';
+    };
+    const hide = () => {
+      shown = false;
+      delete glide.dataset.visible;
+    };
+    for (const type of ['pointerover', 'focusin']) {
+      track.addEventListener(type, event => {
+        const tab = event.target instanceof Element ? event.target.closest('[data-pill-tab]') : null;
+        if (tab && track.contains(tab)) place(tab);
+      }, { signal });
+    }
+    track.addEventListener('pointerleave', hide, { signal });
+    track.addEventListener('focusout', event => {
+      const inside = event.relatedTarget instanceof Node && track.contains(event.relatedTarget);
+      if (!inside && !track.matches(':hover')) hide();
+    }, { signal });
+
+    const tabAt = (x, y) => {
+      const node = document.elementFromPoint(x, y);
+      const tab = node instanceof Element ? node.closest('[data-pill-tab]') : null;
+      return tab && track.contains(tab) ? tab : null;
+    };
+    const currentTab = () => track.querySelector(`[data-key="${CSS.escape(currentRef.current)}"]`);
+    const moveIndicator = tab => {
+      const indicator = indicatorRef.current;
+      if (!indicator || !tab) return;
+      indicator.style.transform = `translateX(${tab.offsetLeft}px)`;
+      indicator.style.width = `${tab.offsetWidth}px`;
+    };
+    let drag = null;
+    let target = null;
+    const setTarget = tab => {
+      if (target && target !== tab) delete target.dataset.target;
+      target = tab || null;
+      if (target) target.dataset.target = '';
+    };
+    const revert = () => {
+      const tab = currentTab();
+      if (!tab) return;
+      setTarget(tab);
+      moveIndicator(tab);
+    };
+    const finish = (event, commit) => {
+      const active = drag;
+      if (!active || event.pointerId !== active.pointerId) return;
+      drag = null;
+      if (target) delete target.dataset.target;
+      target = null;
+      delete track.dataset.dragging;
+      hide();
+      if (!active.moved) return;
+      suppressClick.current = true;
+      setTimeout(() => { suppressClick.current = false; }, 0);
+      const tab = commit ? tabAt(event.clientX, event.clientY) : null;
+      const key = tab?.dataset.key;
+      if (key && key !== currentRef.current) {
+        const item = latest.current.items.find(entry => entry.key === key);
+        if (item) {
+          latest.current.dispatch(item.action);
+          return;
+        }
+      }
+      const home = currentTab();
+      if (home) moveIndicator(home);
+    };
+    track.addEventListener('pointerdown', event => {
+      if (event.pointerType === 'touch' || event.button !== 0) return;
+      const tab = event.target instanceof Element ? event.target.closest('[data-pill-tab]') : null;
+      if (!tab || !track.contains(tab)) return;
+      drag = { start: tab.dataset.key, x: event.clientX, pointerId: event.pointerId, moved: false };
+    }, { signal });
+    track.addEventListener('pointermove', event => {
+      if (!drag || event.pointerId !== drag.pointerId) return;
+      if (!drag.moved) {
+        if (Math.abs(event.clientX - drag.x) < 6) return;
+        drag.moved = true;
+        track.dataset.dragging = '';
+        hide();
+        try { track.setPointerCapture(event.pointerId); } catch { /* pointer already released */ }
+        revert();
+      }
+      const tab = tabAt(event.clientX, event.clientY);
+      if (tab) {
+        setTarget(tab);
+        moveIndicator(tab);
+      } else revert();
+    }, { signal });
+    track.addEventListener('pointerup', event => finish(event, true), { signal });
+    track.addEventListener('pointercancel', event => finish(event, false), { signal });
+    return () => controller.abort();
+  }, []);
+
+  const onClickCapture = event => {
+    if (!suppressClick.current) return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+
+  return (
+    <nav className="studio-nav" aria-label={label} ref={trackRef} onClickCapture={onClickCapture}>
+      <span className="pill-glide" ref={glideRef} aria-hidden="true" />
+      <span className="pill-indicator" ref={indicatorRef} aria-hidden="true" />
+      {items.map(item => <Action key={item.key} name={item.action} className="pill-tab" data-pill-tab="" data-key={item.key}
+        data-selected={item.current || undefined} aria-current={item.current ? 'page' : undefined}>
+        <Icon path={item.icon} />{item.label}</Action>)}
+    </nav>
+  );
+}
+
 function Header({ screen, light, icons, ready, openSettings }) {
   const themeLabel = light ? 'Switch to dark mode' : 'Switch to light mode';
   return (
     <header className="studio-toolbar">
       <div className="toolbar-inner">
         <Action name="home" className="brand plain"><img src="../assets/logo.svg" alt="" />Poster Studio</Action>
-        <nav className="studio-nav" aria-label="Poster Studio">
-          <Action name="home" aria-current={screen !== 'calendar' && screen !== 'prompts' ? 'page' : undefined}><Icon path={icons.folder} />Collections</Action>
-          <Action name="calendar" aria-current={screen === 'calendar' ? 'page' : undefined}><Icon path={paths.calendar} />Calendar</Action>
-          <Action name="prompts" aria-current={screen === 'prompts' ? 'page' : undefined}><Icon path={paths.prompt} />Notes</Action>
-        </nav>
+        <PillTabs label="Poster Studio" items={[
+          { key: 'home', action: 'home', icon: icons.folder, label: 'Collections', current: screen !== 'calendar' && screen !== 'prompts' },
+          { key: 'calendar', action: 'calendar', icon: paths.calendar, label: 'Calendar', current: screen === 'calendar' },
+          { key: 'prompts', action: 'prompts', icon: paths.prompt, label: 'Notes', current: screen === 'prompts' },
+        ]} />
         <div className="header-actions">
           <button type="button" className="chrome-button" aria-label="Settings" aria-haspopup="dialog"
             title="Settings" onClick={openSettings} disabled={!ready}><Icon path={paths.settings} /></button>

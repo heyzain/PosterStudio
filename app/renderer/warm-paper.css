@@ -99,15 +99,49 @@ svg {
 .brand img { width: 32px; height: 32px; border-radius: 10px; }
 .studio-nav {
   grid-area: nav;
+  position: relative;
   display: flex;
   align-items: center;
   gap: 2px;
+  max-width: 100%;
   padding: 3px;
   border: 1px solid var(--line);
   border-radius: 999px;
   background: var(--soft);
+  overflow-x: auto;
+  scrollbar-width: none;
 }
-.studio-nav button, .quiet {
+.studio-nav::-webkit-scrollbar { display: none; }
+.pill-glide, .pill-indicator {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 0;
+  display: block;
+  pointer-events: none;
+  opacity: 0;
+  border-radius: 999px;
+}
+.pill-glide {
+  width: 0;
+  height: 0;
+  background: color-mix(in srgb, var(--primary-fill, var(--ink)) 14%, transparent);
+  transition: transform 300ms cubic-bezier(.32,.72,0,1), width 300ms cubic-bezier(.32,.72,0,1), height 300ms cubic-bezier(.32,.72,0,1), opacity 180ms ease;
+}
+.pill-indicator {
+  top: 3px;
+  bottom: 3px;
+  width: 0;
+  background: var(--primary-fill, var(--accent));
+  transition: transform 380ms cubic-bezier(.32,.72,0,1), width 380ms cubic-bezier(.32,.72,0,1), opacity 180ms ease;
+}
+.pill-glide[data-visible], .pill-indicator[data-visible] { opacity: 1; }
+.studio-nav[data-dragging] { cursor: grabbing; user-select: none; }
+.studio-nav[data-dragging] .pill-tab { cursor: grabbing; }
+.studio-nav[data-dragging] .pill-tab[data-selected] { color: var(--secondary); }
+.studio-nav[data-dragging] .pill-tab[data-target] { color: var(--on-accent); }
+.studio-nav[data-dragging] .pill-glide { display: none; }
+.quiet {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -121,21 +155,38 @@ svg {
   font-size: 13px;
   font-weight: 600;
 }
-.studio-nav button {
+.studio-nav .pill-tab {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
   min-height: 34px;
+  margin: 0;
   padding: 6px 13px;
-  border: 1px solid transparent;
+  border: 0;
   border-radius: 999px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--secondary);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 280ms cubic-bezier(.4,0,.2,1);
 }
-.studio-nav button svg { width: 15px; height: 15px; }
-.studio-nav button:hover, .quiet:hover { background: var(--soft); color: var(--ink); }
-.studio-nav button[aria-current="page"] {
-  border-color: var(--line);
-  background: var(--panel);
-  color: var(--ink);
-  box-shadow: 0 1px 3px #28251a14;
+.studio-nav .pill-tab svg { width: 15px; height: 15px; }
+.studio-nav .pill-tab:hover { background: transparent; color: var(--ink); }
+.studio-nav .pill-tab[data-selected] { color: var(--on-accent); }
+.studio-nav .pill-tab[data-selected]:hover { color: var(--on-accent); }
+.studio-nav .pill-tab[data-selected] svg { color: inherit; }
+.studio-nav .pill-tab:focus-visible { outline: 1.5px solid var(--secondary); outline-offset: -1.5px; }
+.quiet:hover { background: var(--soft); color: var(--ink); }
+@media (prefers-reduced-motion: reduce) {
+  .pill-glide, .pill-indicator { transition: opacity 180ms ease; }
 }
-.studio-nav button[aria-current="page"] svg { color: var(--active-ink); }
 .header-actions, .window-controls { display: flex; align-items: center; gap: 4px; }
 .header-actions { grid-area: controls; justify-self: end; gap: 8px; }
 .window-controls { padding-left: 8px; border-left: 1px solid var(--line); }
@@ -488,7 +539,7 @@ svg {
     padding: 8px 9px;
   }
   .studio-nav { justify-self: center; }
-  .studio-nav button { padding-inline: 10px; }
+  .studio-nav .pill-tab { padding-inline: 10px; }
   .header-actions, .window-controls { gap: 2px; }
   .window-controls { padding-left: 4px; }
 }
