@@ -163,6 +163,8 @@ function registerWorkspace(store) {
     },
     saveCollection:(...args) => store.saveCollection(...args),
     archiveCollection:(...args) => store.archiveCollection(...args),
+    savePrompt:(...args) => store.savePrompt(...args),
+    deletePrompt:(...args) => store.deletePrompt(...args),
     addDestination:(...args) => store.addDestination(...args),
     changeDestination:(...args) => store.changeDestination(...args),
     changeField:(...args) => store.changeField(...args),

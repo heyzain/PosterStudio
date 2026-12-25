@@ -12,6 +12,7 @@ import { Dropdown } from './dropdown.jsx';
 import { plannedDateLabel, plannedTimeLabel } from './local-dates.js';
 import { PlanDialog } from './plan-dialog.jsx';
 import { PostEditor } from './post-editor.jsx';
+import { PromptEditor, PromptLibrary } from './prompts.jsx';
 import { WindowControls } from './window-title-bar.jsx';
 import { WorkspaceDialog } from './workspace-dialog.jsx';
 
@@ -19,6 +20,7 @@ const WorkspaceAction = createContext(null);
 const paths = {
   settings: 'M4 7h16 M4 17h16 M9 4v6 M15 14v6',
   calendar: 'M4 6h16v15H4z M8 3v6 M16 3v6 M4 11h16',
+  prompt: 'M5 4h14v16H5z M8 8h8 M8 12h8 M8 16h5',
   check: 'm5 12 4 4L19 6',
   clock: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z M12 7v5l3 2',
   alert: 'M12 9v4m0 4h.01M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z',
@@ -48,8 +50,9 @@ function Header({ screen, light, icons, ready, openSettings }) {
       <div className="toolbar-inner">
         <Action name="home" className="brand plain"><img src="../assets/logo.svg" alt="" />Poster Studio</Action>
         <nav className="studio-nav" aria-label="Poster Studio">
-          <Action name="home" aria-current={screen !== 'calendar' ? 'page' : undefined}><Icon path={icons.folder} />Collections</Action>
+          <Action name="home" aria-current={screen !== 'calendar' && screen !== 'prompts' ? 'page' : undefined}><Icon path={icons.folder} />Collections</Action>
           <Action name="calendar" aria-current={screen === 'calendar' ? 'page' : undefined}><Icon path={paths.calendar} />Calendar</Action>
+          <Action name="prompts" aria-current={screen === 'prompts' ? 'page' : undefined}><Icon path={paths.prompt} />Notes</Action>
         </nav>
         <div className="header-actions">
           <button type="button" className="chrome-button" aria-label="Settings" aria-haspopup="dialog"
@@ -557,7 +560,7 @@ function BackupPreview({ name, description, posts, archivedPosts, destinations, 
   );
 }
 
-export function Workspace({ screen, light, collection, calendar, postView, ready, error, dispatchAction, actionProgress, collectionEditor, settings, destinationTool, postEditor, plan, backupPreview, jsonEntry, pickAsset, fetchIcon, discardDraftAssets, destinationPresets, savedWebsites, settingsNotice, assistant, ...props }) {
+export function Workspace({ screen, light, collection, calendar, postView, ready, error, dispatchAction, actionProgress, collectionEditor, settings, destinationTool, postEditor, promptEditor, plan, backupPreview, jsonEntry, pickAsset, fetchIcon, discardDraftAssets, destinationPresets, savedWebsites, settingsNotice, assistant, ...props }) {
   const [assistantPanel, setAssistantPanel] = useState('');
   const [assistantExpanded, setAssistantExpanded] = useState(false);
   const [assistantSettingsVersion, setAssistantSettingsVersion] = useState(0);
@@ -575,11 +578,13 @@ export function Workspace({ screen, light, collection, calendar, postView, ready
         <main id="page" className="studio-main min-w-0">
           {error ? <Empty title="Could not open your workspace"><p>{error}</p></Empty> :
             !ready ? <p className="empty" role="status">Opening your workspace.</p> :
-            <div hidden={Boolean(postView)}>
-              {screen === 'calendar' ? <Calendar {...props} {...calendar} /> :
+            <div hidden={Boolean(postView) || Boolean(promptEditor)}>
+              {screen === 'prompts' ? <PromptLibrary prompts={props.prompts} collections={props.collections} countLabel={props.countLabel} dispatchAction={dispatchAction} icons={props.icons} /> :
+                screen === 'calendar' ? <Calendar {...props} {...calendar} /> :
                 collection ? <Collection key={collection.id} collection={collection} {...props} /> : <Collections {...props} />}
             </div>}
           {postView && <PostDetail key={postView.item.id} postView={postView} dispatchAction={dispatchAction} {...props} />}
+          {promptEditor && <PromptEditor {...promptEditor} collections={props.collections} />}
           {collectionEditor && <CollectionWizard {...collectionEditor}
             pickAsset={pickAsset} fetchIcon={fetchIcon} discardDraftAssets={discardDraftAssets} destinations={destinationPresets} websites={savedWebsites} source={props.source}
             renderBadge={destination => <PlatformBadge destination={destination} {...props} />}

@@ -627,3 +627,57 @@ test('favicon lookup uses a checked same-origin address and rejects private netw
     {type:'text/html',bytes:Buffer.from('<link rel="icon" href="https://other.example/icon.png">')} : null});
   assert.equal(remote,null);
 });
+
+test('prompts are saved, edited, tagged, and deleted in the workspace',async t => {
+  const store = await workspace(t);
+  const saved = await store.savePrompt({title:'',body:'Write a caption\nwith emojis',tags:['Captions',' captions ','Hooks']});
+  const [prompt] = saved.prompts;
+  assert.equal(prompt.title,'Write a caption');
+  assert.deepEqual(prompt.tags,['Captions','Hooks']);
+  await assert.rejects(store.savePrompt({title:'Empty',body:'   ',tags:[]}),/required/);
+  const edited = await store.savePrompt({id:prompt.id,title:'Caption helper',body:'Updated prompt',tags:['Hooks']});
+  assert.equal(edited.prompts.length,1);
+  assert.equal(edited.prompts[0].title,'Caption helper');
+  assert.equal(edited.prompts[0].created,prompt.created);
+  const reopened = new Workspace(store.root);
+  await reopened.init();
+  assert.equal(reopened.state().prompts[0].body,'Updated prompt');
+  const deleted = await reopened.deletePrompt(prompt.id);
+  assert.deepEqual(deleted.prompts,[]);
+  await assert.rejects(reopened.deletePrompt(prompt.id),/not found/);
+});
+
+test('workspace files saved before prompts still load',async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(),'poster-prompts-'));
+  t.after(() => fs.rm(root,{recursive:true,force:true}));
+  await fs.writeFile(path.join(root,'workspace.json'),JSON.stringify({version:2,collections:[],websites:[]}));
+  const store = new Workspace(root);
+  await store.init();
+  assert.deepEqual(store.state().prompts,[]);
+  const legacy = {version:2,collections:[],websites:[],prompts:[{id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',title:'Old',body:'Old prompt',tags:[],created:'2026-01-01T00:00:00.000Z',updated:'2026-01-01T00:00:00.000Z'}]};
+  await fs.writeFile(path.join(root,'workspace.json'),JSON.stringify(legacy));
+  const upgraded = new Workspace(root);
+  await upgraded.init();
+  assert.equal(upgraded.state().prompts[0].kind,'prompt');
+  assert.equal(upgraded.state().prompts[0].collectionId,'');
+});
+
+test('notes support markdown kind, topics and a linked collection',async t => {
+  const store = await workspace(t);
+  const {collections} = await store.saveCollection(null,{name:'Brainstorm project'});
+  const collectionId = collections[0].id;
+  const saved = await store.savePrompt({title:'',body:'# Launch ideas\n- hook one',tags:['Ideas'],kind:'note',collectionId});
+  const [note] = saved.prompts;
+  assert.equal(note.kind,'note');
+  assert.equal(note.title,'Launch ideas');
+  assert.equal(note.collectionId,collectionId);
+  assert.equal(note.tags[0],'Ideas');
+  await assert.rejects(store.savePrompt({title:'Bad link',body:'Text',kind:'note',collectionId:'missing-id'}),/not found/);
+  const reopened = new Workspace(store.root);
+  await reopened.init();
+  assert.equal(reopened.state().prompts[0].kind,'note');
+  assert.equal(reopened.state().prompts[0].collectionId,collectionId);
+  const edited = await reopened.savePrompt({id:note.id,body:'Plain prompt now',kind:'prompt',collectionId:''});
+  assert.equal(edited.prompts[0].kind,'prompt');
+  assert.equal(edited.prompts[0].collectionId,'');
+});

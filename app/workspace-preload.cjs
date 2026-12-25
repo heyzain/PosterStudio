@@ -1,7 +1,7 @@
 'use strict';
 const {contextBridge,ipcRenderer} = require('electron');
 const methods = [
-  'getState','saveCollection','archiveCollection','addDestination','changeDestination','changeField',
+  'getState','saveCollection','archiveCollection','savePrompt','deletePrompt','addDestination','changeDestination','changeField',
   'saveItem','setPublication','archiveItem','pickAsset','fetchIcon','copy','openStorage','showArtwork','copyArtworkFolder','exportCollection',
   'discardDraftAssets','cleanUnusedAssets','chooseCollectionBackup','restoreCollectionBackup',
   'saveJsonTemplate','chooseJsonEntry','chooseJsonFolder','previewJsonEntry','importJsonEntry','closeJsonEntry',

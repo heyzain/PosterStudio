@@ -31,13 +31,14 @@ const linePaths = {
   image:'M4 4h16v16H4z M4 16l5-5 4 4 4-6 3 4 M8 8h.1',
 };
 const countLabel = (count, noun) => count + ' ' + noun + (count === 1 ? '' : 's');
-let state = {collections:[],websites:[],presets:{},types:[]};
+let state = {collections:[],websites:[],presets:{},types:[],prompts:[]};
 let screen = 'home', currentId = '', filter = 'all', search = '', sort = 'newest';
 let platform = '';
 let postView, collectionEditor;
 let selectedDay = keyDate(new Date()), month = new Date();
 let calendarCollection = '', calendarDestination = '';
 let postEditor, plan, backupPreview, jsonEntry, destinationTool, settings = false, settingsNotice = '';
+let promptEditor;
 let noticeTimer;
 let renderWorkspace, ready = false, loadError = '';
 const pendingActions = new Set();
@@ -69,6 +70,7 @@ function notify(message) {
 function apply(data) {
   state.collections = data.collections;
   state.websites = data.websites;
+  state.prompts = data.prompts ?? [];
   const active = state.collections.filter(collection => !collection.archived);
   if (calendarCollection && !active.some(collection => collection.id === calendarCollection)) {
     calendarCollection = '';
@@ -111,7 +113,8 @@ function renderPage() {
     collections:state.collections,
     postView:viewedItem && { ...postView, collection:viewedCollection, item:viewedItem },
     itemStatus, publicationProgress,
-    collectionEditor, postEditor, plan, backupPreview, jsonEntry, settings, settingsNotice, destinationTool:destinationDialogProps(),
+    collectionEditor, postEditor, promptEditor, plan, backupPreview, jsonEntry, settings, settingsNotice, destinationTool:destinationDialogProps(),
+    prompts:state.prompts,
     pickAsset:kind => api.pickAsset(kind), fetchIcon:url => api.fetchIcon(url), discardDraftAssets,
     destinationPresets:Object.entries(state.presets).filter(([type]) => type !== 'website').map(([type,[name]]) => ({type,name})),
     savedWebsites:state.websites,
@@ -251,6 +254,20 @@ function destinationDialogProps() {
       apply(await api.changeField(collection.id, id, field ?? null, action, input));
     },
   };
+}
+
+function openPromptEditor(prompt) {
+  promptEditor = {
+    prompt,
+    close: () => { promptEditor = undefined; renderPage(); },
+    save: async draft => {
+      const result = await api.savePrompt(draft);
+      promptEditor = undefined;
+      apply(result);
+      notify((draft.kind === 'note' ? 'Note' : 'Prompt') + (prompt ? ' updated' : ' saved'));
+    },
+  };
+  renderPage();
 }
 
 function openEditor(item) {
@@ -446,6 +463,15 @@ async function exportData(item) {
 }
 const actions = {
   home:() => { postView = undefined; screen = 'home'; renderPage(); },
+  prompts:() => { postView = undefined; screen = 'prompts'; renderPage(); },
+  'new-prompt':() => openPromptEditor(),
+  'edit-prompt':id => openPromptEditor(state.prompts.find(prompt => prompt.id === id)),
+  'delete-prompt':async id => {
+    const prompt = state.prompts.find(entry => entry.id === id);
+    if (!confirm('Delete this ' + (prompt?.kind === 'note' ? 'note' : 'prompt') + '? This cannot be undone.')) return;
+    apply(await api.deletePrompt(id));
+    notify(prompt?.kind === 'note' ? 'Note deleted' : 'Prompt deleted');
+  },
   calendar:() => { postView = undefined; screen = 'calendar'; renderPage(); },
   theme:() => {
     const light = document.documentElement.dataset.uiTheme === 'light';

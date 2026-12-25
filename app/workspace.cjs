@@ -9,7 +9,7 @@ const {readCollectionBackup, backupAssetChecksum} = require('./collection-backup
 const {validateImageBytes} = require('./storage.cjs');
 const {schedulePreview, overduePreview, unschedulePreview, moveDatePreview} = require('./assistant-schedule.cjs');
 
-const empty = () => ({version:2, collections:[], websites:[]});
+const empty = () => ({version:2, collections:[], websites:[], prompts:[]});
 const assetMime = {png:'image/png', jpg:'image/jpeg', webp:'image/webp'};
 const imageExtension = name => path.extname(name).slice(1).toLowerCase().replace(/^jpeg$/,'jpg');
 const validAsset = id => typeof id === 'string' && assetPattern.test(id) && idPattern.test(id.split('.')[0]);
@@ -114,6 +114,18 @@ class Workspace {
           c.destinations.every(d => d && idPattern.test(d.id) && Array.isArray(d.fields)) &&
           c.items.every(i => i && idPattern.test(i.id) && Number.isSafeInteger(i.number) && Array.isArray(i.records)))) {
       throw new Error('The workspace file uses an unsupported or invalid format.');
+    }
+    if (data.prompts === undefined) data.prompts = [];
+    if (!Array.isArray(data.prompts) || !data.prompts.every(p => p && idPattern.test(p.id) &&
+        typeof p.title === 'string' && typeof p.body === 'string' && Array.isArray(p.tags) &&
+        p.tags.every(tag => typeof tag === 'string') &&
+        (p.kind === undefined || p.kind === 'prompt' || p.kind === 'note') &&
+        (p.collectionId === undefined || typeof p.collectionId === 'string'))) {
+      throw new Error('The workspace file uses an unsupported or invalid format.');
+    }
+    for (const prompt of data.prompts) {
+      if (prompt.kind === undefined) prompt.kind = 'prompt';
+      if (prompt.collectionId === undefined) prompt.collectionId = '';
     }
     this.data = data;
     this.staging = await managedDirectory(this.root, '.draft-assets');
@@ -342,6 +354,41 @@ class Workspace {
 
   archiveCollection(id, archived) {
     return this.change(data => { find(data.collections,id,'Collection').archived = archived === true; });
+  }
+
+  savePrompt(input) {
+    return this.change(data => {
+      const existing = input?.id ? find(data.prompts, input.id, 'Prompt') : null;
+      const body = text(input?.body ?? '', 60000, 'note text').trim();
+      if (!body) throw new Error('Note text is required.');
+      const fallback = body.split('\n').find(line => line.trim())?.trim()
+        .replace(/^[#>*+\-\s]+/, '').trim().slice(0, 80) || 'Untitled';
+      const title = label(input?.title?.trim() || fallback, 150, 'Title');
+      const rawTags = Array.isArray(input?.tags) ? input.tags : [];
+      if (rawTags.length > 30) throw new Error('Use up to 30 topics.');
+      const seen = new Set();
+      const tags = [];
+      for (const raw of rawTags) {
+        const tag = label(raw, 40, 'Topic');
+        if (seen.has(tag.toLowerCase())) continue;
+        seen.add(tag.toLowerCase());
+        tags.push(tag);
+      }
+      const kind = input?.kind === 'note' ? 'note' : input?.kind === 'prompt' ? 'prompt' : existing?.kind ?? 'prompt';
+      const collectionId = typeof input?.collectionId === 'string' ? input.collectionId : existing?.collectionId ?? '';
+      if (collectionId) find(data.collections, collectionId, 'Linked collection');
+      const now = new Date().toISOString();
+      const prompt = {id:existing?.id ?? randomUUID(), title, body, tags, kind, collectionId, created:existing?.created ?? now, updated:now};
+      if (existing) data.prompts[data.prompts.indexOf(existing)] = prompt;
+      else data.prompts.unshift(prompt);
+    });
+  }
+
+  deletePrompt(id) {
+    return this.change(data => {
+      const prompt = find(data.prompts, id, 'Note');
+      data.prompts.splice(data.prompts.indexOf(prompt), 1);
+    });
   }
 
   addDestination(collectionId, type, profile) {
